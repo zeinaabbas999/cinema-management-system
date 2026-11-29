@@ -1,0 +1,103 @@
+import { useEffect, useState } from "react";
+
+const money = new Intl.NumberFormat("en-EG", { style: "currency", currency: "EGP" });
+const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
+const states = ["PENDING", "CONFIRMED", "CANCELLED", "EXPIRED"];
+const seats = booking => booking.bookingSeats.map(s => s.seat.rowLabel + s.seat.seatNumber).join(", ") || "—";
+async function request(path, token, options = {}) {
+  const r = await fetch(path, { ...options, headers: { Authorization: "Bearer " + token, ...options.headers } });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.message || "Could not complete request.");
+  return data;
+}
+export default function AdminBookingManagement({ token }) {
+  return <BookingManagement key={token ?? ""} token={token} />;
+}
+function BookingManagement({ token }) {
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [date, setDate] = useState("");
+  const [query, setQuery] = useState({ search: "", status: "", date: "", page: 1 });
+  const [result, setResult] = useState(null);
+  const [reload, setReload] = useState(0);
+  const [selectedId, setSelectedId] = useState(null);
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    request("/api/admin/bookings?" + new URLSearchParams(query), token, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setResult({ query, reload, data }); })
+      .catch(error => { if (!controller.signal.aborted) setResult({ query, reload, error: error.message }); });
+    return () => controller.abort();
+  }, [query, reload, token]);
+  if (!token) return <p>Sign in with an authorized staff account.</p>;
+  const current = result?.query === query && result.reload === reload ? result : null;
+  const page = current?.data;
+  function apply(e) { e.preventDefault(); setSelectedId(null); setQuery({ search, status, date, page: 1 }); }
+  function changePage(n) { setSelectedId(null); setQuery(q => ({ ...q, page: n })); }
+  return <section>
+    <h1>Booking Management</h1>
+    <form onSubmit={apply}>
+      <label>Search bookings <input value={search} maxLength={254} onChange={e => setSearch(e.target.value)} placeholder="Booking ID, customer or movie" /></label>
+      <label>Status <select value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option>{states.map(s => <option key={s}>{s}</option>)}</select></label>
+      <label>Showtime date <input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+      <button type="submit">Apply filters</button>
+      <button type="button" onClick={() => { setSearch(""); setStatus(""); setDate(""); setSelectedId(null); setQuery({ search: "", status: "", date: "", page: 1 }); }}>Clear filters</button>
+    </form>
+    {!current && <p role="status">Loading bookings…</p>}
+    {current?.error && <><p role="alert">{current.error}</p><button type="button" onClick={() => setReload(n => n + 1)}>Retry</button></>}
+    {page && <>
+      <p>{page.total} bookings</p>
+      {!page.bookings.length ? <p>No matching bookings.</p> : <table><thead><tr>
+        {["Booking ID", "Customer", "Movie", "Showtime", "Seats", "Total", "Status", "Payment", "Actions"].map(x => <th scope="col" key={x}>{x}</th>)}
+      </tr></thead><tbody>{page.bookings.map(b => <tr key={b.id}>
+        <td>{b.id}</td><td>{b.user.name}</td><td>{b.showtime.movie.title}</td><td>{dateTime.format(new Date(b.showtime.startTime))}</td><td>{seats(b)}</td><td>{money.format(Number(b.totalAmount))}</td><td>{b.status}</td><td>{b.payments.map(p => p.status).join(", ") || "No payment"}</td><td><button type="button" onClick={() => setSelectedId(b.id)}>View details</button></td>
+      </tr>)}</tbody></table>}
+      <button type="button" disabled={query.page <= 1} onClick={() => changePage(query.page - 1)}>Previous</button>
+      <span> Page {query.page} of {Math.max(1, Math.ceil(page.total / page.pageSize))} </span>
+      <button type="button" disabled={query.page * page.pageSize >= page.total} onClick={() => changePage(query.page + 1)}>Next</button>
+    </>}
+    {selectedId && <BookingDetails key={selectedId} bookingId={selectedId} token={token} onClose={() => setSelectedId(null)} onChanged={() => setReload(n => n + 1)} />}
+  </section>;
+}
+function BookingDetails({ bookingId, token, onClose, onChanged }) {
+  const [booking, setBooking] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    request("/api/admin/bookings/" + encodeURIComponent(bookingId), token, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setBooking(data.booking); })
+      .catch(e => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, [bookingId, token]);
+  async function cancel() {
+    if (busy) return;
+    setBusy(true); setError(""); setConfirm(false);
+    try {
+      await request("/api/bookings/" + encodeURIComponent(bookingId) + "/cancel", token, { method: "POST" });
+      setMessage("Booking cancelled.");
+      onChanged();
+      const data = await request("/api/admin/bookings/" + encodeURIComponent(bookingId), token);
+      setBooking(data.booking);
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+  const canCancel = booking && ["PENDING", "CONFIRMED"].includes(booking.status) && booking.showtime.status === "SCHEDULED" && new Date(booking.showtime.startTime).getTime() - now >= 24 * 60 * 60 * 1000;
+  return <section>
+    <h2>Booking Details</h2><button type="button" onClick={onClose} disabled={busy}>Close details</button>
+    {!booking && !error && <p role="status">Loading booking…</p>}
+    {booking && <>
+      <dl><dt>Reference</dt><dd>{booking.id}</dd><dt>Customer</dt><dd>{booking.user.name} ({booking.user.email})</dd><dt>Movie and hall</dt><dd>{booking.showtime.movie.title} · {booking.showtime.hall.name}</dd><dt>Showtime</dt><dd>{dateTime.format(new Date(booking.showtime.startTime))}</dd><dt>Seats</dt><dd>{seats(booking)}</dd><dt>Total</dt><dd>{money.format(Number(booking.totalAmount))}</dd><dt>Status</dt><dd>{booking.status}</dd></dl>
+      <h3>Payments</h3>
+      {!booking.payments.length ? <p>No payments recorded.</p> : <ul>{booking.payments.map(p => <li key={p.id}>{p.status} · {p.method} · {money.format(Number(p.amount))}</li>)}</ul>}
+      {canCancel && !confirm && <button type="button" disabled={busy} onClick={() => setConfirm(true)}>Cancel booking</button>}
+      {confirm && <><p>Cancel this booking and release its seats?</p><button type="button" onClick={cancel} disabled={busy}>Confirm cancellation</button><button type="button" onClick={() => setConfirm(false)}>Keep booking</button></>}
+      {!canCancel && <p>Cancellation is unavailable for this booking under the current rules.</p>}
+    </>}
+    {message && <p role="status">{message}</p>}{error && <p role="alert">{error}</p>}
+  </section>;
+}

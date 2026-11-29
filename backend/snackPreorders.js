@@ -80,6 +80,19 @@ snacks.get("/", requireAuth, async (req, res) => {
   }
 });
 
+// Serializable transactions can be rolled back by PostgreSQL on concurrent writes.
+// Retry only that explicit retryable error; all business validation remains unchanged.
+async function retrySnackTransaction(operation) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await prisma.$transaction(operation, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (error.code !== "P2034" || attempt >= 3) throw error;
+      await new Promise(resolve => setTimeout(resolve, 20 * (attempt + 1)));
+    }
+  }
+}
+
 snacks.put("/", requireAuth, async (req, res) => {
   const items = req.body?.items;
   if (!Array.isArray(items) || !items.every((item) =>
@@ -90,7 +103,7 @@ snacks.put("/", requireAuth, async (req, res) => {
   }
 
   try {
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await retrySnackTransaction(async (tx) => {
       const booking = await readBooking(tx, req.params.bookingId, req.user.id);
       const problem = bookingProblem(booking);
       if (problem) return { problem };
@@ -131,7 +144,7 @@ snacks.put("/", requireAuth, async (req, res) => {
         select: orderFields,
       });
       return { data: summary(booking, order) };
-    }, { isolationLevel: "Serializable" });
+    });
 
     if (result.problem) return res.status(result.problem.status).json({ message: result.problem.message });
     return res.json(result.data);
