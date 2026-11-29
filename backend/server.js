@@ -324,6 +324,7 @@ app.use("/api/bookings", require("./bookings"));
 app.use("/api/admin/movies", require("./adminMovies"));
 app.use("/api/bookings/:bookingId/snacks", require("./snackPreorders"));
 app.use("/api/admin/snacks", require("./adminSnacks"));
+app.use("/api/admin/halls", require("./adminHalls"));
 
 if (require.main === module) {
   app.listen(PORT, () => {

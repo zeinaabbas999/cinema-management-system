@@ -1,0 +1,504 @@
+
+require("dotenv").config();
+
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const { once } = require("node:events");
+const test = require("node:test");
+const jwt = require("jsonwebtoken");
+
+const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+
+test(
+  "Admin Hall Management API",
+  {
+    skip: testDatabaseUrl
+      ? false
+      : "Set TEST_DATABASE_URL to a separate migrated test database",
+  },
+  async (t) => {
+    process.env.DATABASE_URL = testDatabaseUrl;
+
+    const secret = randomUUID() + randomUUID();
+    process.env.JWT_SECRET = secret;
+
+    const prisma = require("../../db");
+    const app = require("../../server");
+
+    const adminId = randomUUID();
+    const staffId = randomUUID();
+
+    const hallIds = [];
+    const seatIds = [];
+    const movieIds = [];
+    const showtimeIds = [];
+    const bookingIds = [];
+
+    let server;
+    let baseUrl;
+
+    const adminToken = jwt.sign({}, secret, {
+      subject: adminId,
+      algorithm: "HS256",
+    });
+
+    const staffToken = jwt.sign({}, secret, {
+      subject: staffId,
+      algorithm: "HS256",
+    });
+
+    async function request(path, options = {}) {
+      return fetch(`${baseUrl}/api/admin/halls${path}`, {
+        ...options,
+        headers: {
+          ...(options.body ? { "Content-Type": "application/json" } : {}),
+          ...(options.headers ?? {}),
+        },
+      });
+    }
+
+    async function adminRequest(path, options = {}) {
+      return request(path, {
+        ...options,
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          ...(options.headers ?? {}),
+        },
+      });
+    }
+
+    async function createHall() {
+      const hall = await prisma.hall.create({
+        data: { name: `Test Hall ${randomUUID()}` },
+      });
+
+      hallIds.push(hall.id);
+      return hall;
+    }
+
+    async function createSeat(hallId) {
+      const seat = await prisma.seat.create({
+        data: {
+          hallId,
+          rowLabel: "A",
+          seatNumber: 1,
+        },
+      });
+
+      seatIds.push(seat.id);
+      return seat;
+    }
+
+    async function createShowtime(hallId) {
+      const movie = await prisma.movie.create({
+        data: {
+          title: `Test Movie ${randomUUID()}`,
+          durationMin: 120,
+        },
+      });
+
+      movieIds.push(movie.id);
+
+      const startTime = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+      const showtime = await prisma.showtime.create({
+        data: {
+          movieId: movie.id,
+          hallId,
+          startTime,
+          endTime: new Date(startTime.getTime() + 2 * 60 * 60 * 1000),
+          basePrice: 100,
+        },
+      });
+
+      showtimeIds.push(showtime.id);
+      return showtime;
+    }
+
+    t.after(async () => {
+      if (server) {
+        server.close();
+        await once(server, "close");
+      }
+
+      if (seatIds.length > 0) {
+        await prisma.seatAllocation.deleteMany({
+          where: { seatId: { in: seatIds } },
+        });
+
+        await prisma.bookingSeat.deleteMany({
+          where: { seatId: { in: seatIds } },
+        });
+      }
+
+      if (bookingIds.length > 0) {
+        await prisma.booking.deleteMany({
+          where: { id: { in: bookingIds } },
+        });
+      }
+
+      if (showtimeIds.length > 0) {
+        await prisma.showtime.deleteMany({
+          where: { id: { in: showtimeIds } },
+        });
+      }
+
+      if (movieIds.length > 0) {
+        await prisma.movie.deleteMany({
+          where: { id: { in: movieIds } },
+        });
+      }
+
+      if (hallIds.length > 0) {
+        await prisma.seat.deleteMany({
+          where: { hallId: { in: hallIds } },
+        });
+
+        await prisma.hall.deleteMany({
+          where: { id: { in: hallIds } },
+        });
+      }
+
+      await prisma.user.deleteMany({
+        where: { id: { in: [adminId, staffId] } },
+      });
+
+      await prisma.$disconnect();
+    });
+
+    await prisma.user.createMany({
+      data: [
+        {
+          id: adminId,
+          name: "Test Admin",
+          email: `${adminId}@test.local`,
+          passwordHash: "test-password-hash",
+          role: "ADMIN",
+        },
+        {
+          id: staffId,
+          name: "Test Staff",
+          email: `${staffId}@test.local`,
+          passwordHash: "test-password-hash",
+          role: "STAFF",
+        },
+      ],
+    });
+
+    server = app.listen(0);
+    await once(server, "listening");
+
+    const address = server.address();
+    baseUrl = `http://127.0.0.1:${address.port}`;
+
+    await t.test("rejects requests without authentication", async () => {
+      const response = await request("/");
+      assert.equal(response.status, 401);
+    });
+
+    await t.test("rejects non-admin users", async () => {
+      const response = await request("/", {
+        headers: { Authorization: `Bearer ${staffToken}` },
+      });
+
+      assert.equal(response.status, 403);
+    });
+
+    await t.test("creates a hall", async () => {
+      const name = `Test Hall Create ${randomUUID()}`;
+
+      const response = await adminRequest("/", {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      });
+
+      assert.equal(response.status, 201);
+
+      const data = await response.json();
+      assert.equal(data.hall.name, name);
+      hallIds.push(data.hall.id);
+    });
+
+    await t.test("rejects an empty hall name", async () => {
+      const response = await adminRequest("/", {
+        method: "POST",
+        body: JSON.stringify({ name: " " }),
+      });
+
+      assert.equal(response.status, 400);
+    });
+
+    await t.test("lists halls with their seats", async () => {
+      const hall = await createHall();
+
+      const response = await adminRequest("/");
+      assert.equal(response.status, 200);
+
+      const data = await response.json();
+      const listedHall = data.halls.find((item) => item.id === hall.id);
+
+      assert.ok(listedHall);
+      assert.ok(Array.isArray(listedHall.seats));
+    });
+
+    await t.test("renames a hall", async () => {
+      const hall = await createHall();
+
+      const response = await adminRequest(`/${hall.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: "Test Hall Renamed" }),
+      });
+
+      assert.equal(response.status, 200);
+
+      const data = await response.json();
+      assert.equal(data.hall.name, "Test Hall Renamed");
+    });
+
+    await t.test("changes hall status", async () => {
+      const hall = await createHall();
+
+      const response = await adminRequest(`/${hall.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ isActive: false }),
+      });
+
+      assert.equal(response.status, 200);
+
+      const data = await response.json();
+      assert.equal(data.hall.isActive, false);
+    });
+
+    await t.test("adds a seat", async () => {
+      const hall = await createHall();
+
+      const response = await adminRequest(`/${hall.id}/seats`, {
+        method: "POST",
+        body: JSON.stringify({
+          rowLabel: "a",
+          seatNumber: 1,
+          type: "PREMIUM",
+        }),
+      });
+
+      assert.equal(response.status, 201);
+
+      const data = await response.json();
+      assert.equal(data.seat.rowLabel, "A");
+      assert.equal(data.seat.seatNumber, 1);
+      assert.equal(data.seat.type, "PREMIUM");
+    });
+
+    await t.test("rejects a duplicate seat position", async () => {
+      const hall = await createHall();
+
+      await prisma.seat.create({
+        data: {
+          hallId: hall.id,
+          rowLabel: "A",
+          seatNumber: 1,
+        },
+      });
+
+      const response = await adminRequest(`/${hall.id}/seats`, {
+        method: "POST",
+        body: JSON.stringify({
+          rowLabel: "A",
+          seatNumber: 1,
+        }),
+      });
+
+      assert.equal(response.status, 409);
+    });
+
+    await t.test("rejects invalid seat details", async () => {
+      const hall = await createHall();
+
+      const response = await adminRequest(`/${hall.id}/seats`, {
+        method: "POST",
+        body: JSON.stringify({
+          rowLabel: "",
+          seatNumber: -1,
+          type: "INVALID",
+        }),
+      });
+
+      assert.equal(response.status, 400);
+    });
+
+    await t.test("updates a seat", async () => {
+      const hall = await createHall();
+      const seat = await createSeat(hall.id);
+
+      const response = await adminRequest(
+        `/${hall.id}/seats/${seat.id}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            rowLabel: "B",
+            seatNumber: 2,
+            type: "ACCESSIBLE",
+          }),
+        }
+      );
+
+      assert.equal(response.status, 200);
+
+      const data = await response.json();
+      assert.equal(data.seat.rowLabel, "B");
+      assert.equal(data.seat.seatNumber, 2);
+      assert.equal(data.seat.type, "ACCESSIBLE");
+    });
+
+    await t.test("changes seat status", async () => {
+      const hall = await createHall();
+      const seat = await createSeat(hall.id);
+
+      const response = await adminRequest(
+        `/${hall.id}/seats/${seat.id}/status`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ isActive: false }),
+        }
+      );
+
+      assert.equal(response.status, 200);
+
+      const data = await response.json();
+      assert.equal(data.seat.isActive, false);
+    });
+
+    await t.test("resets all seats in a hall", async () => {
+      const hall = await createHall();
+
+      await prisma.seat.createMany({
+        data: [
+          {
+            hallId: hall.id,
+            rowLabel: "A",
+            seatNumber: 1,
+          },
+          {
+            hallId: hall.id,
+            rowLabel: "A",
+            seatNumber: 2,
+          },
+        ],
+      });
+
+      const response = await adminRequest(`/${hall.id}/seats`, {
+        method: "DELETE",
+      });
+
+      assert.equal(response.status, 200);
+
+      const data = await response.json();
+      assert.equal(data.message, "2 seats removed successfully.");
+
+      const remainingSeats = await prisma.seat.count({
+        where: { hallId: hall.id },
+      });
+
+      assert.equal(remainingSeats, 0);
+    });
+
+    await t.test("rejects resetting seats for a nonexistent hall", async () => {
+      const response = await adminRequest(
+        `/${randomUUID()}/seats`,
+        {
+          method: "DELETE",
+        }
+      );
+
+      assert.equal(response.status, 404);
+    });
+
+    await t.test("rejects resetting seats linked to bookings", async () => {
+      const hall = await createHall();
+      const seat = await createSeat(hall.id);
+      const showtime = await createShowtime(hall.id);
+
+      const booking = await prisma.booking.create({
+        data: {
+          userId: adminId,
+          showtimeId: showtime.id,
+        },
+      });
+
+      bookingIds.push(booking.id);
+
+      await prisma.bookingSeat.create({
+        data: {
+          bookingId: booking.id,
+          seatId: seat.id,
+          priceAtBooking: 100,
+        },
+      });
+
+      const response = await adminRequest(`/${hall.id}/seats`, {
+        method: "DELETE",
+      });
+
+      assert.equal(response.status, 409);
+
+      const remainingSeat = await prisma.seat.findUnique({
+        where: { id: seat.id },
+      });
+
+      assert.ok(remainingSeat);
+    });
+
+    await t.test("rejects resetting seats linked to allocations", async () => {
+      const hall = await createHall();
+      const seat = await createSeat(hall.id);
+      const showtime = await createShowtime(hall.id);
+
+      const booking = await prisma.booking.create({
+        data: {
+          userId: adminId,
+          showtimeId: showtime.id,
+        },
+      });
+
+      bookingIds.push(booking.id);
+
+      await prisma.seatAllocation.create({
+        data: {
+          showtimeId: showtime.id,
+          seatId: seat.id,
+          bookingId: booking.id,
+          status: "HELD",
+        },
+      });
+
+      const response = await adminRequest(`/${hall.id}/seats`, {
+        method: "DELETE",
+      });
+
+      assert.equal(response.status, 409);
+
+      const remainingSeat = await prisma.seat.findUnique({
+        where: { id: seat.id },
+      });
+
+      assert.ok(remainingSeat);
+    });
+
+    await t.test("rejects a seat belonging to another hall", async () => {
+      const hall = await createHall();
+      const anotherHall = await createHall();
+
+      const seat = await createSeat(anotherHall.id);
+
+      const response = await adminRequest(
+        `/${hall.id}/seats/${seat.id}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ seatNumber: 2 }),
+        }
+      );
+
+      assert.equal(response.status, 404);
+    });
+  }
+);
