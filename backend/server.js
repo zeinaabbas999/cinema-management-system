@@ -148,6 +148,7 @@ app.get("/api/auth/me", requireAuth, (req, res) => {
 app.use("/api/movies", require("./movies"));
 app.use("/api/admin/movies", require("./adminMovies"));
 app.use("/api/bookings/:bookingId/snacks", require("./snackPreorders"));
+app.use("/api/admin/snacks", require("./adminSnacks"));
 
 if (require.main === module) {
   app.listen(PORT, () => {

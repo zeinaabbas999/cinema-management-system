@@ -1,0 +1,378 @@
+import { useEffect, useState } from "react";
+
+const EMPTY_FORM = {
+  name: "",
+  description: "",
+  imageUrl: "",
+  price: "",
+  stockQuantity: "0",
+  isAvailable: true,
+};
+
+const API_URL = "/api/admin/snacks";
+
+const ORDER_STATUSES = [
+  "PENDING",
+  "CONFIRMED",
+  "PREPARING",
+  "READY",
+  "COLLECTED",
+  "CANCELLED",
+];
+
+export default function AdminSnackManagement({ token }) {
+  const [snacks, setSnacks] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [editingId, setEditingId] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function apiRequest(url, options = {}) {
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...options.headers,
+      },
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(data.message || "Something went wrong.");
+    }
+
+    return data;
+  }
+
+  async function loadData() {
+    if (!token) {
+      setError("You must be logged in as an admin.");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      setError("");
+
+      const [snackData, orderData] = await Promise.all([
+        apiRequest(API_URL),
+        apiRequest(`${API_URL}/orders`),
+      ]);
+
+      setSnacks(snackData.snacks);
+      setOrders(orderData.orders);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadData();
+  }, [token]);
+
+  function handleChange(event) {
+    const { name, value, type, checked } = event.target;
+
+    setForm((current) => ({
+      ...current,
+      [name]: type === "checkbox" ? checked : value,
+    }));
+  }
+
+  function resetForm() {
+    setForm(EMPTY_FORM);
+    setEditingId(null);
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+
+    if (
+      !form.name.trim() ||
+      form.price === "" ||
+      !Number.isFinite(Number(form.price)) ||
+      Number(form.price) < 0 ||
+      !Number.isInteger(Number(form.stockQuantity)) ||
+      Number(form.stockQuantity) < 0
+    ) {
+      setError("Enter a valid name, price, and stock quantity.");
+      return;
+    }
+
+    const snackData = {
+      ...form,
+      name: form.name.trim(),
+      price: Number(form.price),
+      stockQuantity: Number(form.stockQuantity),
+    };
+
+    try {
+      setSaving(true);
+
+      if (editingId) {
+        await apiRequest(`${API_URL}/${editingId}`, {
+          method: "PATCH",
+          body: JSON.stringify(snackData),
+        });
+
+        setMessage("Snack updated successfully.");
+      } else {
+        await apiRequest(API_URL, {
+          method: "POST",
+          body: JSON.stringify(snackData),
+        });
+
+        setMessage("Snack added successfully.");
+      }
+
+      resetForm();
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleEdit(snack) {
+    setEditingId(snack.id);
+
+    setForm({
+      name: snack.name ?? "",
+      description: snack.description ?? "",
+      imageUrl: snack.imageUrl ?? "",
+      price: String(snack.price ?? ""),
+      stockQuantity: String(snack.stockQuantity ?? 0),
+      isAvailable: snack.isAvailable,
+    });
+
+    setError("");
+    setMessage("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function handleDelete(snack) {
+    if (!window.confirm(`Delete "${snack.name}"? This cannot be undone.`)) {
+      return;
+    }
+
+    try {
+      setError("");
+      setMessage("");
+
+      await apiRequest(`${API_URL}/${snack.id}`, {
+        method: "DELETE",
+      });
+
+      setMessage("Snack deleted successfully.");
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleOrderStatus(orderId, status) {
+    try {
+      setError("");
+      setMessage("");
+
+      await apiRequest(`${API_URL}/orders/${orderId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+
+      setMessage("Order status updated successfully.");
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  if (loading) {
+    return <p>Loading snack management...</p>;
+  }
+
+  return (
+    <main>
+      <h1>Admin Snack Management</h1>
+      <p>Manage snacks, prices, inventory, and snack orders.</p>
+
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+
+      <section>
+        <h2>{editingId ? "Edit Snack" : "Add New Snack"}</h2>
+
+        <form onSubmit={handleSubmit}>
+          <label htmlFor="name">Snack Name *</label>
+          <input
+            id="name"
+            name="name"
+            value={form.name}
+            onChange={handleChange}
+            required
+          />
+
+          <label htmlFor="description">Description</label>
+          <textarea
+            id="description"
+            name="description"
+            value={form.description}
+            onChange={handleChange}
+          />
+
+          <label htmlFor="imageUrl">Image URL</label>
+          <input
+            id="imageUrl"
+            name="imageUrl"
+            type="url"
+            value={form.imageUrl}
+            onChange={handleChange}
+          />
+
+          <label htmlFor="price">Price *</label>
+          <input
+            id="price"
+            name="price"
+            type="number"
+            min="0"
+            step="0.01"
+            value={form.price}
+            onChange={handleChange}
+            required
+          />
+
+          <label htmlFor="stockQuantity">Stock Quantity *</label>
+          <input
+            id="stockQuantity"
+            name="stockQuantity"
+            type="number"
+            min="0"
+            step="1"
+            value={form.stockQuantity}
+            onChange={handleChange}
+            required
+          />
+
+          <label>
+            <input
+              name="isAvailable"
+              type="checkbox"
+              checked={form.isAvailable}
+              onChange={handleChange}
+            />
+            Available for ordering
+          </label>
+
+          <button type="submit" disabled={saving}>
+            {saving ? "Saving..." : editingId ? "Save Changes" : "Add Snack"}
+          </button>
+
+          {editingId && (
+            <button type="button" onClick={resetForm} disabled={saving}>
+              Cancel Edit
+            </button>
+          )}
+        </form>
+      </section>
+
+      <section>
+        <h2>All Snacks ({snacks.length})</h2>
+
+        {snacks.length === 0 ? (
+          <p>No snacks found. Add your first snack above.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Price</th>
+                <th>Stock</th>
+                <th>Availability</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {snacks.map((snack) => (
+                <tr key={snack.id}>
+                  <td>{snack.name}</td>
+                  <td>{Number(snack.price).toFixed(2)}</td>
+                  <td>{snack.stockQuantity}</td>
+                  <td>{snack.isAvailable ? "Available" : "Unavailable"}</td>
+                  <td>
+                    <button type="button" onClick={() => handleEdit(snack)}>
+                      Edit
+                    </button>
+
+                    <button type="button" onClick={() => handleDelete(snack)}>
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section>
+        <h2>Snack Orders ({orders.length})</h2>
+
+        {orders.length === 0 ? (
+          <p>No snack orders found.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Items</th>
+                <th>Total</th>
+                <th>Status</th>
+                <th>Update Status</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {orders.map((order) => (
+                <tr key={order.id}>
+                  <td>{order.id}</td>
+                  <td>
+                    {order.items
+                      .map((item) => `${item.snack.name} x ${item.quantity}`)
+                      .join(", ")}
+                  </td>
+                  <td>{Number(order.totalAmount).toFixed(2)}</td>
+                  <td>{order.status}</td>
+                  <td>
+                    <select
+                      value={order.status}
+                      onChange={(event) =>
+                        handleOrderStatus(order.id, event.target.value)
+                      }
+                    >
+                      {ORDER_STATUSES.map((status) => (
+                        <option key={status} value={status}>
+                          {status.replaceAll("_", " ")}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </main>
+  );
+}
