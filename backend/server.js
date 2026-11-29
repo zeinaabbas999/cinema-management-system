@@ -334,6 +334,7 @@ app.use("/api/admin/halls", require("./adminHalls"));
 app.use("/api/admin/dashboard", require("./adminDashboard"));
 app.use("/api/admin/showtimes", require("./adminShowtimes"));
 app.use("/api/admin/bookings", require("./adminBookings"));
+app.use("/api/admin/users", require("./adminUsers"));
 
 if (require.main === module) {
   app.listen(PORT, () => {
