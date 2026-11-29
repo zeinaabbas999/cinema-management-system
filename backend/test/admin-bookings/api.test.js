@@ -1,0 +1,78 @@
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const { once } = require("node:events");
+const test = require("node:test");
+const url = process.env.TEST_DATABASE_URL;
+test("admin booking management", { skip: !url && "Set TEST_DATABASE_URL to a separate migrated database" }, async t => {
+  assert.notEqual(new URL(url).pathname, "/cinema_db");
+  process.env.DATABASE_URL = url;
+  process.env.JWT_SECRET = randomUUID() + randomUUID();
+  const prisma = require("../../db");
+  const jwt = require("jsonwebtoken");
+  const server = require("../../server").listen(0,"127.0.0.1");
+  const ids = Object.fromEntries(["admin","staff","buyer","movie","hall","showtime","seat1","seat2","booking","pending"].map(k=>[k,randomUUID()]));
+  t.after(async () => {
+    try {
+      await new Promise((resolve,reject)=>{server.close(e=>e?reject(e):resolve());server.closeAllConnections();});
+      await prisma.$transaction([
+        prisma.auditLog.deleteMany({where:{actorId:{in:[ids.admin,ids.staff]}}}),
+        prisma.notification.deleteMany({where:{userId:ids.buyer}}),
+        prisma.payment.deleteMany({where:{bookingId:ids.booking}}),
+        prisma.seatAllocation.deleteMany({where:{showtimeId:ids.showtime}}),
+        prisma.bookingSeat.deleteMany({where:{bookingId:{in:[ids.booking,ids.pending]}}}),
+        prisma.booking.deleteMany({where:{id:{in:[ids.booking,ids.pending]}}}),
+        prisma.seat.deleteMany({where:{hallId:ids.hall}}),
+        prisma.showtime.deleteMany({where:{id:ids.showtime}}),
+        prisma.movie.deleteMany({where:{id:ids.movie}}),
+        prisma.hall.deleteMany({where:{id:ids.hall}}),
+        prisma.user.deleteMany({where:{id:{in:[ids.admin,ids.staff,ids.buyer]}}}),
+      ]);
+    } finally { await prisma.$disconnect(); }
+  });
+  await once(server,"listening");
+  const base="http://127.0.0.1:"+server.address().port+"/api";
+  async function request(path,user=ids.admin,method="GET"){
+    const response=await fetch(base+path,{method,headers:user?{Authorization:"Bearer "+jwt.sign({},process.env.JWT_SECRET,{subject:user})}:{}});
+    return {status:response.status,data:await response.json()};
+  }
+  await prisma.user.createMany({data:[{id:ids.admin,role:"ADMIN"},{id:ids.staff,role:"STAFF"},{id:ids.buyer,role:"CUSTOMER"}].map(u=>({...u,name:"Customer "+u.id,email:u.id+"@example.test",passwordHash:"unused"}))});
+  await prisma.movie.create({data:{id:ids.movie,title:"Booking test "+ids.movie,durationMin:90,status:"NOW_SHOWING"}});
+  await prisma.hall.create({data:{id:ids.hall,name:ids.hall}});
+  await prisma.seat.createMany({data:[ids.seat1,ids.seat2].map((id,i)=>({id,hallId:ids.hall,rowLabel:"A",seatNumber:i+1}))});
+  const start=new Date(Date.now()+48*3600000);
+  await prisma.showtime.create({data:{id:ids.showtime,movieId:ids.movie,hallId:ids.hall,startTime:start,endTime:new Date(start.getTime()+5400000),basePrice:"120.50"}});
+  for(const [id,seatId,status] of [[ids.booking,ids.seat1,"CONFIRMED"],[ids.pending,ids.seat2,"PENDING"]]){
+    const expiry=new Date(Date.now()+600000);
+    await prisma.booking.create({data:{id,userId:ids.buyer,showtimeId:ids.showtime,status,totalAmount:"120.50",holdExpiresAt:status==="PENDING"?expiry:null,bookingSeats:{create:{seatId,priceAtBooking:"120.50"}},allocations:{create:{showtimeId:ids.showtime,seatId,status:status==="CONFIRMED"?"CONFIRMED":"HELD",expiresAt:status==="PENDING"?expiry:null}}}});
+  }
+  await prisma.payment.create({data:{bookingId:ids.booking,amount:"120.50",method:"SIMULATED_CARD",status:"SUCCESS",paidAt:new Date()}});
+  const route="/admin/bookings";
+  await t.test("requires staff or admin authentication",async()=>{
+    assert.equal((await request(route,null)).status,401);assert.equal((await request(route,ids.buyer)).status,403);
+    assert.equal((await request(route+"/"+ids.booking,ids.buyer)).status,403);
+    assert.equal((await request(route,ids.staff)).status,200);
+  });
+  await t.test("searches and filters booking results",async()=>{
+    const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(start);
+    const r=await request(route+"?search="+ids.movie+"&status=CONFIRMED&date="+date);
+    assert.equal(r.status,200);assert.deepEqual(r.data.bookings.map(b=>b.id),[ids.booking]);assert.equal(r.data.total,1);
+    assert.equal((await request(route+"?search="+ids.buyer)).data.total,2);
+    assert.equal((await request(route+"?search="+ids.booking)).data.total,1);
+    assert.equal((await request(route+"?search="+ids.movie+"&page=2")).data.bookings.length,0);
+  });
+  await t.test("returns booking details and payment status",async()=>{
+    const r=await request(route+"/"+ids.booking);
+    assert.equal(r.status,200);const b=r.data.booking;
+    assert.equal(b.totalAmount,"120.50");assert.equal(b.payments[0].status,"SUCCESS");assert.equal(b.bookingSeats[0].seat.rowLabel,"A");
+    assert.equal((await request(route+"/"+randomUUID())).status,404);
+  });
+  await t.test("rejects invalid filters",async()=>{
+    for(const q of ["status=INVALID","date=2026-02-30","page=0","page=-1","search=a&search=b"])assert.equal((await request(route+"?"+q)).status,400);
+  });
+  await t.test("staff cancellation reuses existing rules and refreshes booking details",async()=>{
+    assert.equal((await request("/bookings/"+ids.booking+"/cancel",ids.staff,"POST")).status,200);
+    const r=await request(route+"/"+ids.booking,ids.staff);
+    assert.equal(r.data.booking.status,"CANCELLED");assert.equal(r.data.booking.payments[0].status,"REFUNDED");
+    assert.equal(await prisma.seatAllocation.count({where:{bookingId:ids.booking}}),0);
+  });
+});
