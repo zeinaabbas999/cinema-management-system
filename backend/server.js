@@ -5,7 +5,7 @@ const prisma = require("./db");
 const { hashPassword, verifyPassword } = require("./password");
 const jwt = require("jsonwebtoken");
 const { getJwtSecret, requireAuth } = require("./auth");
-
+const { matchWaitlistForShowtime } = require("./waitlistMatching");
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -255,6 +255,11 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
         where: { bookingId: booking.id },
       });
 
+      const waitlistResult =
+      releasedAllocations.count > 0
+        ? await matchWaitlistForShowtime(tx, booking.showtimeId)
+        : { matchedCount: 0, offers: [] };
+
       await tx.payment.updateMany({
         where: { bookingId: booking.id, status: "SUCCESS" },
         data: { status: "REFUNDED" },
@@ -325,6 +330,7 @@ app.use("/api/admin/movies", require("./adminMovies"));
 app.use("/api/bookings/:bookingId/snacks", require("./snackPreorders"));
 app.use("/api/bookings/:bookingId/checkout", require("./checkout"));
 app.use("/api/admin/snacks", require("./adminSnacks"));
+app.use("/api/admin/halls", require("./adminHalls"));
 
 if (require.main === module) {
   app.listen(PORT, () => {
