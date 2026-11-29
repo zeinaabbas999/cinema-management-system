@@ -144,6 +144,7 @@ app.post("/api/auth/login", async (req, res) => {
 app.get("/api/auth/me", requireAuth, (req, res) => {
   return res.json({ user: req.user });
 });
+
 const CANCELLATION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
@@ -217,12 +218,28 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
         };
       }
 
-      const cancelledBooking = await tx.booking.update({
-        where: { id: booking.id },
+      const updated = await tx.booking.updateMany({
+        where: {
+          id: booking.id,
+          status: booking.status,
+        },
         data: {
           status: "CANCELLED",
           cancelledAt: now,
         },
+      });
+
+      if (updated.count === 0) {
+        return {
+          error: {
+            status: 409,
+            message: "Booking status changed before cancellation could complete.",
+          },
+        };
+      }
+
+      const cancelledBooking = await tx.booking.findUnique({
+        where: { id: booking.id },
         select: {
           id: true,
           userId: true,
@@ -300,6 +317,11 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
     return res.status(500).json({ message: "Could not cancel the booking." });
   }
 });
+
+app.use("/api/movies", require("./movies"));
+app.use("/api/admin/movies", require("./adminMovies"));
+app.use("/api/bookings/:bookingId/snacks", require("./snackPreorders"));
+
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Server running at http://localhost:${PORT}`);

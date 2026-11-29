@@ -263,5 +263,81 @@ test(
         await prisma.showtime.delete({ where: { id: futureShowtime.id } });
       }
     );
+
+    await t.test(
+      "guards against simultaneous cancellation requests producing one 200, one 409, and one notification",
+      async () => {
+        const futureShowtime = await prisma.showtime.create({
+          data: {
+            movieId: movie.id,
+            hallId: hall.id,
+            startTime: new Date(Date.now() + 48 * 60 * 60 * 1000),
+            endTime: new Date(Date.now() + 50 * 60 * 60 * 1000),
+            basePrice: "15.00",
+            status: "SCHEDULED",
+          },
+        });
+        const booking = await prisma.booking.create({
+          data: {
+            userId: owner.id,
+            showtimeId: futureShowtime.id,
+            status: "CONFIRMED",
+            totalAmount: "15.00",
+          },
+        });
+        await prisma.seatAllocation.create({
+          data: {
+            showtimeId: futureShowtime.id,
+            seatId: seat.id,
+            bookingId: booking.id,
+            status: "CONFIRMED",
+          },
+        });
+        const payment = await prisma.payment.create({
+          data: {
+            bookingId: booking.id,
+            amount: "15.00",
+            method: "SIMULATED_CARD",
+            status: "SUCCESS",
+            paidAt: new Date(),
+          },
+        });
+
+        const [resA, resB] = await Promise.all([
+          cancelBooking(booking.id, ownerToken),
+          cancelBooking(booking.id, ownerToken),
+        ]);
+
+        const statuses = [resA.status, resB.status].sort((a, b) => a - b);
+        assert.deepEqual(statuses, [200, 409]);
+
+        const notifications = await prisma.notification.findMany({
+          where: {
+            userId: owner.id,
+            type: "BOOKING_CANCELLED",
+            message: { contains: booking.id },
+          },
+        });
+        assert.equal(notifications.length, 1);
+
+        const auditLogs = await prisma.auditLog.findMany({
+          where: {
+            entityId: booking.id,
+            action: "BOOKING_CANCELLED",
+          },
+        });
+        assert.equal(auditLogs.length, 1);
+
+        await prisma.notification.deleteMany({
+          where: { userId: owner.id },
+        });
+        await prisma.auditLog.deleteMany({
+          where: { entityId: booking.id },
+        });
+        await prisma.payment.deleteMany({ where: { id: payment.id } });
+        await prisma.booking.delete({ where: { id: booking.id } });
+        await prisma.showtime.delete({ where: { id: futureShowtime.id } });
+      }
+    );
   }
 );
