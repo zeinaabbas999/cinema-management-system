@@ -332,6 +332,7 @@ app.use("/api/bookings/:bookingId/checkout", require("./checkout"));
 app.use("/api/admin/snacks", require("./adminSnacks"));
 app.use("/api/admin/halls", require("./adminHalls"));
 app.use("/api/admin/dashboard", require("./adminDashboard"));
+app.use("/api/admin/showtimes", require("./adminShowtimes"));
 
 if (require.main === module) {
   app.listen(PORT, () => {
