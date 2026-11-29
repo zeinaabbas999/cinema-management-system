@@ -141,6 +141,8 @@ app.post("/api/auth/login", async (req, res) => {
   }
 });
 
+app.use("/api/account", require("./customerAccount"));
+
 app.get("/api/auth/me", requireAuth, (req, res) => {
   return res.json({ user: req.user });
 });
