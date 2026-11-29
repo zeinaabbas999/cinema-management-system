@@ -145,6 +145,7 @@ app.get("/api/auth/me", requireAuth, (req, res) => {
   return res.json({ user: req.user });
 });
 
+
 const CANCELLATION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
