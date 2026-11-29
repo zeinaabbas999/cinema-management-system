@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState } from "react";
+
+const priceLabel = new Intl.NumberFormat("en-EG", {
+  style: "currency",
+  currency: "EGP",
+});
+const showtimeLabel = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "full",
+  timeStyle: "short",
+  timeZone: "Africa/Cairo",
+});
+
+// Explicit, display-only fixture for local development.
+const previewData = {
+  showtime: {
+    movieTitle: "Test Movie",
+    hallName: "Hall 1",
+    basePrice: "130.00",
+  },
+  seats: ["A", "B", "C", "D"].flatMap((rowLabel) =>
+    Array.from({ length: 8 }, (_, index) => {
+      const seatNumber = index + 1;
+      const id = rowLabel + seatNumber;
+      return {
+        id,
+        rowLabel,
+        seatNumber,
+        available: !["B3", "B4", "D7"].includes(id),
+      };
+    })
+  ),
+};
+
+export default function SeatSelection({ showtimeId, token, onBack, onBookingCreated, preview = false }) {
+  return (
+    <SeatSelectionContent
+      key={preview ? "preview" : "showtime:" + (showtimeId ?? "")}
+      showtimeId={showtimeId}
+      onBack={onBack}
+      token={token}
+      onBookingCreated={onBookingCreated}
+      preview={preview}
+    />
+  );
+}
+
+function SeatSelectionContent({ showtimeId, token, onBack, onBookingCreated, preview }) {
+  const [result, setResult] = useState(null);
+  const [selectedSeats, setSelectedSeats] = useState([]);
+  const [attempt, setAttempt] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [bookingError, setBookingError] = useState("");
+  const [booking, setBooking] = useState(null);
+  const submission = useRef(false);
+
+  useEffect(() => {
+    if (preview || !showtimeId) return;
+
+    const controller = new AbortController();
+    async function loadSeats() {
+      try {
+        const response = await fetch(
+          "/api/bookings/showtimes/" + encodeURIComponent(showtimeId) + "/seats",
+          { signal: controller.signal }
+        );
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Could not load seats.");
+        if (!controller.signal.aborted) setResult({ data });
+      } catch (error) {
+        if (!controller.signal.aborted) setResult({ error: error.message });
+      }
+    }
+    loadSeats();
+    return () => controller.abort();
+  }, [showtimeId, preview, attempt]);
+
+  function retry() {
+    setResult(null);
+    setSelectedSeats([]);
+    setAttempt((current) => current + 1);
+  }
+
+  function toggleSeat(seat) {
+    if (!seat.available || submission.current || booking) return;
+    setSelectedSeats((current) =>
+      current.includes(seat.id)
+        ? current.filter((id) => id !== seat.id)
+        : [...current, seat.id]
+    );
+  }
+
+  const data = preview ? previewData : result?.data;
+  const seats = data?.seats ?? [];
+  const rows = [...new Set(seats.map((seat) => seat.rowLabel))];
+  const selection = seats.filter((seat) => seat.available && selectedSeats.includes(seat.id));
+  const total = selection.length * Number(data?.showtime.basePrice ?? 0);
+
+  async function createBooking() {
+    if (preview || !token || !showtimeId || !selection.length || submission.current || booking) return;
+    submission.current = true;
+    setSubmitting(true);
+    setBookingError("");
+    let created;
+    try {
+      const response = await fetch("/api/bookings", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+        body: JSON.stringify({ showtimeId, seatIds: selection.map((seat) => seat.id) }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        if (response.status === 409) retry();
+        throw new Error(payload.message || "Could not reserve seats.");
+      }
+      created = payload.booking;
+      setBooking(created);
+    } catch (error) {
+      setBookingError(error.message);
+    } finally {
+      submission.current = false;
+      setSubmitting(false);
+    }
+    if (created) onBookingCreated?.(created);
+  }
+
+  return (
+    <section>
+      {onBack && <button type="button" onClick={onBack} disabled={submitting}>Change showtime</button>}
+      <h1>Select Your Seats</h1>
+      {preview && <p>Preview only — sample showtime and seats.</p>}
+      {!preview && !showtimeId && <p>Select a showtime from the movie details page.</p>}
+      {!preview && showtimeId && !result && <p role="status">Loading seats…</p>}
+      {!preview && result?.error && (
+        <>
+          <p role="alert">{result.error}</p>
+          <button type="button" onClick={retry}>Try again</button>
+        </>
+      )}
+      {data && (
+        <>
+          <h2>{data.showtime.movieTitle}</h2>
+          <p>{data.showtime.hallName}</p>
+          {data.showtime.startTime && (
+            <p>{showtimeLabel.format(new Date(data.showtime.startTime))}</p>
+          )}
+          <h2>Screen</h2>
+          {seats.length === 0 ? <p>No seats found for this showtime.</p> : (
+            <>
+              <table aria-label="Seat map">
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row}>
+                      <th scope="row">{row}</th>
+                      {seats.filter((seat) => seat.rowLabel === row).map((seat) => {
+                        const selected = selection.some((item) => item.id === seat.id);
+                        const label = seat.rowLabel + seat.seatNumber;
+                        return (
+                          <td key={seat.id}>
+                            <button
+                              type="button"
+                              disabled={!seat.available || submitting || Boolean(booking)}
+                              aria-pressed={selected}
+                              aria-label={`Seat ${label}, ${!seat.available ? "unavailable" : selected ? "selected" : "available"}`}
+                              onClick={() => toggleSeat(seat)}
+                            >
+                              {label}{selected ? " ✓" : !seat.available ? " ×" : ""}
+                            </button>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p>Legend: Available · ✓ Selected · × Unavailable</p>
+              {!seats.some((seat) => seat.available) && <p>No seats are currently available.</p>}
+            </>
+          )}
+          <h2>Booking Summary</h2>
+          <p>Selected seats: {selection.map((seat) => seat.rowLabel + seat.seatNumber).join(", ") || "None"}</p>
+          <p>Tickets: {selection.length}</p>
+          <p>Price per ticket: {priceLabel.format(Number(data.showtime.basePrice))}</p>
+          <p>Total: {priceLabel.format(total)}</p>
+          <button
+            type="button"
+            disabled={preview || !token || !selection.length || submitting || Boolean(booking)}
+            onClick={createBooking}
+          >
+            {submitting ? "Reserving…" : "Continue"}
+          </button>
+          {preview && <p>Preview mode cannot create reservations.</p>}
+          {!preview && !token && <p>Sign in to reserve seats.</p>}
+          {booking && (
+            <p role="status">Seats held until {showtimeLabel.format(new Date(booking.holdExpiresAt))}. Booking reference: {booking.id}</p>
+          )}
+          {bookingError && <p role="alert">{bookingError}</p>}
+        </>
+      )}
+    </section>
+  );
+}
