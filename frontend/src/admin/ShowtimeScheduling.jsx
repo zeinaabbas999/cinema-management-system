@@ -1,0 +1,277 @@
+import { useEffect, useState } from "react";
+
+const API_URL = "/api/admin/showtimes";
+
+const EMPTY_FORM = {
+  movieId: "",
+  hallId: "",
+  startTime: "",
+  basePrice: "",
+};
+
+function toLocalDateTime(value) {
+  const date = new Date(value);
+  const offset = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+}
+
+export default function ShowtimeScheduling({ token }) {
+  const [showtimes, setShowtimes] = useState([]);
+  const [movies, setMovies] = useState([]);
+  const [halls, setHalls] = useState([]);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [editingId, setEditingId] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function apiRequest(url, options = {}) {
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...options.headers,
+      },
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(data.message || "Something went wrong.");
+    }
+
+    return data;
+  }
+
+  async function loadData() {
+    if (!token) {
+      setError("You must be logged in as an admin.");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      setError("");
+
+      const [showtimeData, optionsData] = await Promise.all([
+        apiRequest(API_URL),
+        apiRequest(`${API_URL}/options`),
+      ]);
+
+      setShowtimes(showtimeData.showtimes);
+      setMovies(optionsData.movies);
+      setHalls(optionsData.halls);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadData();
+  }, [token]);
+
+  function handleChange(event) {
+    const { name, value } = event.target;
+    setForm((current) => ({ ...current, [name]: value }));
+  }
+
+  function resetForm() {
+    setForm(EMPTY_FORM);
+    setEditingId(null);
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+
+    if (!form.movieId || !form.hallId || !form.startTime || !form.basePrice) {
+      setError("Please complete all required fields.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+
+      const showtimeData = {
+        ...form,
+        basePrice: Number(form.basePrice),
+      };
+
+      if (editingId) {
+        await apiRequest(`${API_URL}/${editingId}`, {
+          method: "PATCH",
+          body: JSON.stringify(showtimeData),
+        });
+
+        setMessage("Showtime updated successfully.");
+      } else {
+        await apiRequest(API_URL, {
+          method: "POST",
+          body: JSON.stringify(showtimeData),
+        });
+
+        setMessage("Showtime created successfully.");
+      }
+
+      resetForm();
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleEdit(showtime) {
+    setEditingId(showtime.id);
+
+    setForm({
+      movieId: showtime.movieId,
+      hallId: showtime.hallId,
+      startTime: toLocalDateTime(showtime.startTime),
+      basePrice: String(showtime.basePrice),
+    });
+
+    setError("");
+    setMessage("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  if (loading) {
+    return <p>Loading showtimes...</p>;
+  }
+
+  return (
+    <main>
+      <h1>Showtime Scheduling</h1>
+      <p>Create and manage movie showtimes and assign them to halls.</p>
+
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+
+      <section>
+        <h2>{editingId ? "Edit Showtime" : "Create New Showtime"}</h2>
+
+        <form onSubmit={handleSubmit}>
+          <label htmlFor="movieId">Movie *</label>
+          <select
+            id="movieId"
+            name="movieId"
+            value={form.movieId}
+            onChange={handleChange}
+            required
+          >
+            <option value="">Select a movie</option>
+            {movies.map((movie) => (
+              <option key={movie.id} value={movie.id}>
+                {movie.title} ({movie.durationMin} min)
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="hallId">Hall *</label>
+          <select
+            id="hallId"
+            name="hallId"
+            value={form.hallId}
+            onChange={handleChange}
+            required
+          >
+            <option value="">Select a hall</option>
+            {halls.map((hall) => (
+              <option key={hall.id} value={hall.id}>
+                {hall.name}
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="startTime">Start Time *</label>
+          <input
+            id="startTime"
+            name="startTime"
+            type="datetime-local"
+            value={form.startTime}
+            onChange={handleChange}
+            required
+          />
+
+          <label htmlFor="basePrice">Ticket Price *</label>
+          <input
+            id="basePrice"
+            name="basePrice"
+            type="number"
+            min="0.01"
+            step="0.01"
+            value={form.basePrice}
+            onChange={handleChange}
+            required
+          />
+
+          <button type="submit" disabled={saving}>
+            {saving
+              ? "Saving..."
+              : editingId
+                ? "Save Changes"
+                : "Create Showtime"}
+          </button>
+
+          {editingId && (
+            <button type="button" onClick={resetForm} disabled={saving}>
+              Cancel Edit
+            </button>
+          )}
+        </form>
+      </section>
+
+      <section>
+        <h2>All Showtimes ({showtimes.length})</h2>
+
+        {showtimes.length === 0 ? (
+          <p>No showtimes found. Create your first showtime above.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Movie</th>
+                <th>Hall</th>
+                <th>Start Time</th>
+                <th>End Time</th>
+                <th>Ticket Price</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {showtimes.map((showtime) => (
+                <tr key={showtime.id}>
+                  <td>{showtime.movie.title}</td>
+                  <td>{showtime.hall.name}</td>
+                  <td>{new Date(showtime.startTime).toLocaleString()}</td>
+                  <td>{new Date(showtime.endTime).toLocaleString()}</td>
+                  <td>{Number(showtime.basePrice).toFixed(2)}</td>
+                  <td>{showtime.status}</td>
+                  <td>
+                    {showtime.status === "SCHEDULED" && (
+                      <button
+                        type="button"
+                        onClick={() => handleEdit(showtime)}
+                      >
+                        Edit
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </main>
+  );
+}

@@ -1,0 +1,275 @@
+
+const { Router } = require("express");
+const prisma = require("./db");
+const { requireAuth } = require("./auth");
+
+const adminShowtimes = Router();
+
+function requireAdmin(req, res, next) {
+  if (req.user.role !== "ADMIN") {
+    return res.status(403).json({ message: "Admin access required." });
+  }
+
+  next();
+}
+
+adminShowtimes.use(requireAuth, requireAdmin);
+
+// Get movies and active halls for the showtime form.
+adminShowtimes.get("/options", async (req, res) => {
+  try {
+    const [movies, halls] = await Promise.all([
+      prisma.movie.findMany({
+        where: { status: { not: "ARCHIVED" } },
+        select: {
+          id: true,
+          title: true,
+          durationMin: true,
+          status: true,
+        },
+        orderBy: { title: "asc" },
+      }),
+      prisma.hall.findMany({
+        where: { isActive: true },
+        select: {
+          id: true,
+          name: true,
+        },
+        orderBy: { name: "asc" },
+      }),
+    ]);
+
+    return res.json({ movies, halls });
+  } catch (error) {
+    console.error("Showtime options lookup failed:", error.code ?? error.name);
+    return res.status(500).json({ message: "Could not load showtime options." });
+  }
+});
+
+// Get all showtimes.
+adminShowtimes.get("/", async (req, res) => {
+  try {
+    const showtimes = await prisma.showtime.findMany({
+      include: {
+        movie: {
+          select: { id: true, title: true, durationMin: true },
+        },
+        hall: {
+          select: { id: true, name: true },
+        },
+      },
+      orderBy: { startTime: "asc" },
+    });
+
+    return res.json({ showtimes });
+  } catch (error) {
+    console.error("Showtime lookup failed:", error.code ?? error.name);
+    return res.status(500).json({ message: "Could not load showtimes." });
+  }
+});
+
+// Validate and prepare showtime data.
+async function prepareShowtimeData(body, excludeId = null) {
+  const { movieId, hallId, startTime, basePrice } = body;
+
+  if (
+    typeof movieId !== "string" ||
+    !movieId.trim() ||
+    typeof hallId !== "string" ||
+    !hallId.trim() ||
+    typeof startTime !== "string" ||
+    !startTime.trim() ||
+    basePrice === undefined ||
+    basePrice === null ||
+    String(basePrice).trim() === ""
+  ) {
+    return { error: "Movie, hall, start time, and ticket price are required." };
+  }
+
+  const parsedStart = new Date(startTime);
+  const price = Number(basePrice);
+
+  if (
+    Number.isNaN(parsedStart.getTime()) ||
+    parsedStart <= new Date()
+  ) {
+    return { error: "Choose a valid future start time." };
+  }
+
+  if (!Number.isFinite(price) || price <= 0 || price > 99999999) {
+    return { error: "Enter a valid positive ticket price." };
+  }
+
+  const [movie, hall] = await Promise.all([
+    prisma.movie.findUnique({ where: { id: movieId } }),
+    prisma.hall.findUnique({ where: { id: hallId } }),
+  ]);
+
+  if (!movie || movie.status === "ARCHIVED") {
+    return { error: "Movie not found or archived.", status: 404 };
+  }
+
+  if (!hall) {
+    return { error: "Hall not found.", status: 404 };
+  }
+
+  if (!hall.isActive) {
+    return { error: "Cannot schedule a showtime in an inactive hall." };
+  }
+
+  const endTime = new Date(
+    parsedStart.getTime() + movie.durationMin * 60 * 1000,
+  );
+
+  const conflict = await prisma.showtime.findFirst({
+    where: {
+      hallId,
+      status: "SCHEDULED",
+      startTime: { lt: endTime },
+      endTime: { gt: parsedStart },
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    },
+    select: { id: true },
+  });
+
+  if (conflict) {
+    return {
+      error: "This hall already has a showtime during that period.",
+      status: 409,
+    };
+  }
+
+  return {
+    data: {
+      movieId,
+      hallId,
+      startTime: parsedStart,
+      endTime,
+      basePrice: price,
+    },
+  };
+}
+
+// Create a showtime.
+adminShowtimes.post("/", async (req, res) => {
+  try {
+    const result = await prepareShowtimeData(req.body ?? {});
+
+    if (result.error) {
+      return res.status(result.status || 400).json({
+        message: result.error,
+      });
+    }
+
+    const showtime = await prisma.showtime.create({
+      data: result.data,
+      include: {
+        movie: { select: { id: true, title: true, durationMin: true } },
+        hall: { select: { id: true, name: true } },
+      },
+    });
+
+    return res.status(201).json({ showtime });
+  } catch (error) {
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        message: "A showtime already exists at that time in this hall.",
+      });
+    }
+
+    console.error("Showtime creation failed:", error.code ?? error.name);
+    return res.status(500).json({ message: "Could not create showtime." });
+  }
+});
+
+// Edit a showtime.
+adminShowtimes.patch("/:showtimeId", async (req, res) => {
+  try {
+    const showtimeId = req.params.showtimeId;
+    const existing = await prisma.showtime.findUnique({
+      where: { id: showtimeId },
+      include: {
+        _count: {
+          select: {
+            bookings: true,
+            allocations: true,
+          },
+        },
+      },
+    });
+
+    if (!existing) {
+      return res.status(404).json({ message: "Showtime not found." });
+    }
+
+    if (existing.status !== "SCHEDULED") {
+      return res.status(409).json({
+        message: "Only scheduled showtimes can be edited.",
+      });
+    }
+
+    const body = req.body ?? {};
+    const allowedFields = ["movieId", "hallId", "startTime", "basePrice"];
+
+    if (
+      Object.keys(body).length === 0 ||
+      Object.keys(body).some((field) => !allowedFields.includes(field))
+    ) {
+      return res.status(400).json({
+        message: "Provide valid showtime fields to update.",
+      });
+    }
+
+    const updatedValues = {
+      movieId: body.movieId ?? existing.movieId,
+      hallId: body.hallId ?? existing.hallId,
+      startTime: body.startTime ?? existing.startTime.toISOString(),
+      basePrice: body.basePrice ?? Number(existing.basePrice),
+    };
+
+    const scheduleChanged =
+      updatedValues.movieId !== existing.movieId ||
+      updatedValues.hallId !== existing.hallId ||
+      new Date(updatedValues.startTime).getTime() !==
+        existing.startTime.getTime();
+
+    if (
+      scheduleChanged &&
+      (existing._count.bookings > 0 || existing._count.allocations > 0)
+    ) {
+      return res.status(409).json({
+        message: "Cannot change the schedule because this showtime has bookings or seat allocations.",
+      });
+    }
+
+    const result = await prepareShowtimeData(updatedValues, showtimeId);
+
+    if (result.error) {
+      return res.status(result.status || 400).json({
+        message: result.error,
+      });
+    }
+
+    const showtime = await prisma.showtime.update({
+      where: { id: showtimeId },
+      data: result.data,
+      include: {
+        movie: { select: { id: true, title: true, durationMin: true } },
+        hall: { select: { id: true, name: true } },
+      },
+    });
+
+    return res.json({ showtime });
+  } catch (error) {
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        message: "A showtime already exists at that time in this hall.",
+      });
+    }
+
+    console.error("Showtime update failed:", error.code ?? error.name);
+    return res.status(500).json({ message: "Could not update showtime." });
+  }
+});
+
+module.exports = adminShowtimes;
