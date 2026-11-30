@@ -1,25 +1,148 @@
 import { useEffect, useState } from "react";
+import CustomerLayout from "./layouts/CustomerLayout";
+import MovieBrowsing from "./movies/MovieBrowsing";
+import MovieDetails from "./movies/MovieDetails";
+import PublicSnackMenu from "./snacks/PublicSnackMenu";
+import LoginForm from "./LoginForm";
+import RegisterForm from "./RegisterForm";
+import CustomerAccount from "./account/CustomerAccount";
+import SeatSelection from "./SeatSelection";
+import Checkout from "./Checkout";
+import "./App.css";
+
+function currentLocation() {
+  return window.location.pathname + window.location.search;
+}
+
+function loginDestination(value) {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
+  const url = new URL(value, window.location.origin);
+  if (url.origin !== window.location.origin || ["/login", "/signup"].includes(url.pathname)) return "/";
+  return url.pathname + url.search;
+}
 
 function App() {
-  const [message, setMessage] = useState("Connecting to backend...");
+  const [location, setLocation] = useState(currentLocation);
+  const [session, setSession] = useState(null);
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    fetch("/api/health")
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Backend request failed");
-        }
-        return response.json();
-      })
-      .then((data) => setMessage(data.message))
-      .catch(() => setMessage("Failed to connect to backend"));
+    function backOrForward() {
+      setLocation(currentLocation());
+      setNotice("");
+    }
+    window.addEventListener("popstate", backOrForward);
+    return () => window.removeEventListener("popstate", backOrForward);
   }, []);
 
+  function navigate(path, message = "", replace = false) {
+    if (path !== currentLocation()) {
+      if (replace) window.history.replaceState(null, "", path);
+      else window.history.pushState(null, "", path);
+      window.scrollTo(0, 0);
+    }
+    setLocation(currentLocation());
+    setNotice(message);
+  }
+
+  const [pathname, search = ""] = location.split("?");
+  const params = new URLSearchParams(search);
+  const token = session?.token;
+  const movieRoute = /^\/movies\/([\w-]+)$/.exec(pathname);
+  const seatRoute = /^\/showtimes\/([\w-]+)\/seats$/.exec(pathname);
+  const checkoutRoute = /^\/bookings\/([\w-]+)\/checkout$/.exec(pathname);
+  const authReturn = params.get("returnTo") ?? "/";
+
+  function requestLogin(returnTo) {
+    setSession(null);
+    navigate("/login?" + new URLSearchParams({ returnTo }));
+  }
+
+  function finishLogin(value) {
+    setSession(value);
+    navigate(loginDestination(pathname === "/login" ? authReturn : location), "", true);
+  }
+
+  function openMovie(movieId, date) {
+    navigate("/movies/" + encodeURIComponent(movieId) + (date ? "?" + new URLSearchParams({ date }) : ""));
+  }
+
+  function openSeats({ movieId, showtimeId }) {
+    navigate("/showtimes/" + encodeURIComponent(showtimeId) + "/seats?" + new URLSearchParams({ movie: movieId }));
+  }
+
+  function openCheckout(bookingId) {
+    navigate("/bookings/" + encodeURIComponent(bookingId) + "/checkout");
+  }
+
+  const requiresLogin = pathname === "/account" || Boolean(checkoutRoute);
+  const showingLogin = pathname === "/login" || (requiresLogin && !token);
+  let page;
+
+  if (showingLogin || pathname === "/signup") {
+    const returnTo = showingLogin && pathname !== "/login" ? location : authReturn;
+    page = (
+      <section className="auth-page">
+        <img className="auth-logo" src="/cnc-logo.png" alt="Cairo National Cinema" width="160" height="103" />
+        {showingLogin ? <LoginForm onLogin={finishLogin} /> : <RegisterForm />}
+        <button type="button" className="text-button"
+          onClick={() => navigate((showingLogin ? "/signup?" : "/login?") + new URLSearchParams({ returnTo }))}>
+          {showingLogin ? "Create an account" : "Back to sign in"}
+        </button>
+      </section>
+    );
+  } else if (pathname === "/" || pathname === "/movies") {
+    page = <MovieBrowsing key={pathname} initialView={pathname === "/" ? "home" : "catalog"}
+      onOpenMovie={openMovie} onViewMovies={() => navigate("/movies")} />;
+  } else if (movieRoute) {
+    page = <MovieDetails key={location} movieId={movieRoute[1]} initialDate={params.get("date")}
+      onBack={() => navigate("/movies")} onBookShowtime={openSeats} />;
+  } else if (seatRoute) {
+    const movieId = params.get("movie");
+    page = <section className="seat-page">
+      {!token && <button type="button" onClick={() => requestLogin(location)}>Sign in to reserve seats</button>}
+      <SeatSelection showtimeId={seatRoute[1]} token={token}
+        onBack={() => navigate(movieId && /^[\w-]+$/.test(movieId) ? "/movies/" + movieId : "/movies")}
+        onBookingCreated={(booking) => openCheckout(booking.id)} />
+    </section>;
+  } else if (checkoutRoute) {
+    page = <section className="checkout-page">
+      <Checkout bookingId={checkoutRoute[1]} token={token} onBack={() => navigate("/movies")} />
+    </section>;
+  } else if (pathname === "/account") {
+    page = <section className="account-page">
+      <CustomerAccount token={token} onProfileUpdated={(user) => setSession((active) =>
+        active && { ...active, user }
+      )} />
+    </section>;
+  } else if (pathname === "/snacks") {
+    page = <section className="snack-page">
+      <PublicSnackMenu token={token} onSignIn={() => requestLogin("/snacks")}
+        onSelectSeats={(message) => navigate("/movies", message)}
+        onOpenCheckout={openCheckout} />
+    </section>;
+  } else {
+    page = <section className="catalog-page">
+      <h1>Page not found</h1>
+      <button type="button" onClick={() => navigate("/")}>Back to home</button>
+    </section>;
+  }
+
   return (
-    <main>
-      <h1>Cinema Management System</h1>
-      <p>{message}</p>
-    </main>
+    <CustomerLayout
+      path={pathname}
+      user={session?.user}
+      onNavigate={navigate}
+      onLoginClick={() => requestLogin(location)}
+      onSignupClick={() => navigate("/signup")}
+      onLogout={() => {
+        setSession(null);
+        navigate("/", "You’re signed out.");
+      }}
+    >
+      {notice && <p className="site-notice" role="status">{notice}</p>}
+      {page}
+    </CustomerLayout>
   );
 }
 

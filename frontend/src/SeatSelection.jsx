@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import WaitlistPanel from "./WaitlistPanel";
 
 const priceLabel = new Intl.NumberFormat("en-EG", {
   style: "currency",
@@ -179,11 +180,17 @@ function SeatSelectionContent({ showtimeId, token, onBack, onBookingCreated, pre
               {!seats.some((seat) => seat.available) && <p>No seats are currently available.</p>}
             </>
           )}
+          {!preview && token && showtimeId && seats.length > 0 && !seats.some((seat) => seat.available) && (
+            <WaitlistPanel showtimeId={showtimeId} showtimeLabel={data.showtime.movieTitle}
+              token={token} availableSeatsCount={0} />
+          )}
           <h2>Booking Summary</h2>
-          <p>Selected seats: {selection.map((seat) => seat.rowLabel + seat.seatNumber).join(", ") || "None"}</p>
-          <p>Tickets: {selection.length}</p>
-          <p>Price per ticket: {priceLabel.format(Number(data.showtime.basePrice))}</p>
-          <p>Total: {priceLabel.format(total)}</p>
+          <dl className="customer-details">
+            <dt>Selected seats</dt><dd>{selection.map((seat) => seat.rowLabel + seat.seatNumber).join(", ") || "None"}</dd>
+            <dt>Tickets</dt><dd>{selection.length}</dd>
+            <dt>Price per ticket</dt><dd>{priceLabel.format(Number(data.showtime.basePrice))}</dd>
+            <dt>Total</dt><dd><strong>{priceLabel.format(total)}</strong></dd>
+          </dl>
           <button
             type="button"
             disabled={preview || !token || !selection.length || submitting || Boolean(booking)}
