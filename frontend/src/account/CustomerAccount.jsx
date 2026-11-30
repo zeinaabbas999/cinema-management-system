@@ -49,7 +49,7 @@ function AccountContent({ token, onProfileUpdated }) {
   return (
     <section>
       <h1>My Account</h1>
-      <nav aria-label="Account">
+      <nav className="account-nav" aria-label="Account">
         <button type="button" aria-current={view === "details" ? "page" : undefined}
           onClick={() => setView("details")}>Account Details</button>
         <button type="button" aria-current={view === "bookings" ? "page" : undefined}
@@ -129,7 +129,7 @@ function ProfileEditor({ user, token, onProfileUpdated }) {
     <>
       {editing ? (
         <form onSubmit={save}>
-          <fieldset disabled={saving}>
+          <fieldset className="customer-fields" disabled={saving}>
             <legend>Edit account details</legend>
             <p><label>Name <input required maxLength={100} autoComplete="name"
               value={name} onChange={(event) => setName(event.target.value)} /></label></p>
@@ -138,14 +138,19 @@ function ProfileEditor({ user, token, onProfileUpdated }) {
             {changingEmail && <p><label>Current password <input required type="password"
               autoComplete="current-password" maxLength={128} value={password}
               onChange={(event) => setPassword(event.target.value)} /></label></p>}
-            <button type="submit" disabled={!changingName && !changingEmail}>{saving ? "Saving…" : "Save details"}</button>
-            <button type="button" onClick={() => { setPassword(""); setEditing(false); }}>Discard changes</button>
+            <div className="customer-actions">
+              <button type="submit" disabled={!changingName && !changingEmail}>{saving ? "Saving…" : "Save details"}</button>
+              <button type="button" className="nav-secondary" onClick={() => { setPassword(""); setEditing(false); }}>Discard changes</button>
+            </div>
           </fieldset>
           {error && <p role="alert">{error}</p>}
         </form>
       ) : (
         <>
-          <dl><dt>Name</dt><dd>{profile.name}</dd><dt>Email</dt><dd>{profile.email}</dd></dl>
+          <dl className="customer-details">
+            <dt>Name</dt><dd>{profile.name}</dd>
+            <dt>Email</dt><dd>{profile.email}</dd>
+          </dl>
           <button type="button" onClick={startEditing}>Edit details</button>
         </>
       )}
@@ -169,12 +174,12 @@ function MyBookings({ token }) {
       {data && (
         <>
           {data.bookings.length ? (
-            <ul>
+            <ul className="customer-card-list">
               {data.bookings.map((booking) => (
                 <li key={booking.id}>
                   <article>
                     <h3>{booking.showtime.movie.title}</h3>
-                    <dl>
+                    <dl className="customer-details">
                       <dt>Booking reference</dt><dd>{booking.id}</dd>
                       <dt>Showtime (Cairo time)</dt>
                       <dd>{showtimeFormat.format(new Date(booking.showtime.startTime))}</dd>
@@ -199,7 +204,7 @@ function MyBookings({ token }) {
             </ul>
           ) : <p>{page === 1 ? "You have no bookings yet." : "No bookings on this page."}</p>}
           {data.total > data.pageSize && (
-            <nav aria-label="Booking pages">
+            <nav className="customer-actions" aria-label="Booking pages">
               <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
               <span> Page {page} </span>
               <button type="button" disabled={page * data.pageSize >= data.total}

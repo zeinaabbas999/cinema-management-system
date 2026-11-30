@@ -45,23 +45,34 @@ function CheckoutContent({ bookingId, token, onBack }) {
   return <section>
     <h1>Checkout</h1>
     <h2>Booking Details</h2>
-    <p>{booking.movie} · {booking.hall}</p>
-    <p>{new Date(booking.startTime).toLocaleString("en-GB", { timeZone: "Africa/Cairo" })}</p>
-    <p>Seats: {booking.seats.join(", ")}</p>
-    <p>Status: {booking.status}</p>
-    {pending && booking.holdExpiresAt && <p>Hold expires: {new Date(booking.holdExpiresAt).toLocaleString("en-GB", { timeZone: "Africa/Cairo" })}</p>}
+    <dl className="customer-details">
+      <dt>Movie</dt><dd>{booking.movie}</dd>
+      <dt>Hall</dt><dd>{booking.hall}</dd>
+      <dt>Showtime (Cairo time)</dt><dd>{new Date(booking.startTime).toLocaleString("en-GB", { timeZone: "Africa/Cairo" })}</dd>
+      <dt>Seats</dt><dd>{booking.seats.join(", ")}</dd>
+      <dt>Status</dt><dd>{booking.status}</dd>
+      {pending && booking.holdExpiresAt && <>
+        <dt>Hold expires</dt><dd>{new Date(booking.holdExpiresAt).toLocaleString("en-GB", { timeZone: "Africa/Cairo" })}</dd>
+      </>}
+    </dl>
     {pending && <fieldset disabled={busy}><legend>Optional snacks</legend><SnackPreOrder bookingId={bookingId} token={token} onOrderSaved={() => setRefresh(x => x + 1)} /></fieldset>}
     <h2>Payment Method</h2>
-    <fieldset disabled={!pending || busy}>
+    <fieldset className="customer-fields" disabled={!pending || busy}>
       <legend>Simulated payment only</legend>
       <label><input type="radio" name="method" checked={method === "SIMULATED_CARD"} onChange={() => setMethod("SIMULATED_CARD")} /> Simulated card</label>
       <label><input type="radio" name="method" checked={method === "SIMULATED_WALLET"} onChange={() => setMethod("SIMULATED_WALLET")} /> Simulated wallet</label>
       <label>Test result <select value={outcome} onChange={e => setOutcome(e.target.value)}><option value="SUCCESS">Successful payment</option><option value="FAILED">Failed payment</option></select></label>
     </fieldset>
     <h2>Your Booking</h2>
-    <p>Tickets: EGP {booking.ticketSubtotal}</p><p>Snacks: EGP {booking.snackSubtotal}</p><p>Total: EGP {booking.total}</p>
+    <dl className="customer-details">
+      <dt>Tickets</dt><dd>EGP {booking.ticketSubtotal}</dd>
+      <dt>Snacks</dt><dd>EGP {booking.snackSubtotal}</dd>
+      <dt>Total</dt><dd><strong>EGP {booking.total}</strong></dd>
+    </dl>
     {error && <p role="alert">{error}</p>}
-    <button disabled={!pending || busy} onClick={pay}>{busy ? "Confirming…" : "Confirm Booking"}</button>
-    {onBack && <button disabled={busy} onClick={onBack}>Back</button>}
+    <div className="customer-actions">
+      <button disabled={!pending || busy} onClick={pay}>{busy ? "Confirming…" : "Confirm Booking"}</button>
+      {onBack && <button className="nav-secondary" disabled={busy} onClick={onBack}>Back</button>}
+    </div>
   </section>;
 }

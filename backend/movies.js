@@ -17,6 +17,7 @@ function upcomingShowtimes() {
 const movieCard = {
   id: true,
   title: true,
+  description: true,
   genre: true,
   durationMin: true,
   language: true,
@@ -55,7 +56,6 @@ movies.get("/:movieId", async (req, res) => {
       where: { ...publicMovie, id: req.params.movieId },
       select: {
         ...movieCard,
-        description: true,
         trailerUrl: true,
         showtimes: {
           where: upcomingShowtimes(),

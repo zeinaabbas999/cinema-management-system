@@ -22,10 +22,13 @@ function Ticket({ ticket }) {
 export default function ETickets({ booking, onBack }) {
   return <section>
     <h1>Booking Confirmation</h1>
-    <p>Booking reference: {booking.id}</p>
-    <p>{booking.movie} · {booking.hall}</p>
-    <p>{new Date(booking.startTime).toLocaleString("en-GB", { timeZone: "Africa/Cairo" })}</p>
-    <p>Total paid: EGP {booking.total}</p>
+    <dl className="customer-details">
+      <dt>Booking reference</dt><dd>{booking.id}</dd>
+      <dt>Movie</dt><dd>{booking.movie}</dd>
+      <dt>Hall</dt><dd>{booking.hall}</dd>
+      <dt>Showtime (Cairo time)</dt><dd>{new Date(booking.startTime).toLocaleString("en-GB", { timeZone: "Africa/Cairo" })}</dd>
+      <dt>Total paid</dt><dd><strong>EGP {booking.total}</strong></dd>
+    </dl>
     <h2>Your E-Tickets</h2>
     {booking.tickets.map(ticket => <Ticket key={ticket.code} ticket={ticket} />)}
     {onBack && <button onClick={onBack}>Back to movies</button>}

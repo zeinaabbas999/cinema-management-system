@@ -1,51 +1,53 @@
+const pages = [
+  ["/", "Home"],
+  ["/movies", "Movies"],
+  ["/snacks", "Snacks & Drinks"],
+];
+
+function NavLink({ to, onNavigate, ...props }) {
+  function follow(event) {
+    if (!onNavigate || event.defaultPrevented || event.button !== 0 ||
+      event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    onNavigate(to);
+  }
+
+  return <a href={to} onClick={follow} {...props} />;
+}
+
 export default function Navbar({
-  user = null,
-  onLoginClick,
-  onSignupClick,
-  onLogout,
+  user = null, path = "/", onNavigate, onLoginClick, onSignupClick, onLogout,
 }) {
   return (
-    <nav
-      aria-label="Main navigation"
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        padding: "16px 32px",
-        gap: "24px",
-      }}
-    >
-      <div
-        className="navbar-logo-placeholder"
-        aria-label="Logo placeholder"
-        style={{ minWidth: "100px" }}
-      />
-
-      <div style={{ display: "flex", gap: "24px" }}>
-        <a href="/">Home</a>
-        <a href="/movies">Movies</a>
-        <a href="/snacks">Snacks & Drinks</a>
-      </div>
-
-      <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-        {user ? (
-          <>
-            <span>Hi, {user.name}</span>
-            <button type="button" onClick={onLogout}>
-              Log out
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" onClick={onLoginClick}>
-              Login
-            </button>
-            <button type="button" onClick={onSignupClick}>
-              Sign Up
-            </button>
-          </>
-        )}
-      </div>
-    </nav>
+    <header className="customer-header">
+      <nav className="customer-navbar" aria-label="Main navigation">
+        <NavLink to="/" className="cinema-brand" onNavigate={onNavigate}>
+          <img src="/cnc-favicon.png" alt="" width="40" height="40" />
+          <span>Cairo National<br />Cinema</span>
+        </NavLink>
+        <div className="customer-nav-links">
+          {pages.map(([to, text]) => (
+            <NavLink key={to} to={to} onNavigate={onNavigate}
+              aria-current={path === to || path.startsWith(to + "/") ? "page" : undefined}>
+              {text}
+            </NavLink>
+          ))}
+        </div>
+        <div className="customer-nav-actions">
+          {user ? (
+            <>
+              {user.role === "CUSTOMER" && <NavLink to="/account" onNavigate={onNavigate}
+                aria-current={path === "/account" ? "page" : undefined}>Account</NavLink>}
+              <button type="button" className="nav-secondary" onClick={onLogout}>Log out</button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="nav-secondary" onClick={onSignupClick}>Sign up</button>
+              <button type="button" onClick={onLoginClick}>Sign in</button>
+            </>
+          )}
+        </div>
+      </nav>
+    </header>
   );
 }
