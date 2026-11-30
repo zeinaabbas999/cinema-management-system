@@ -1,0 +1,133 @@
+import { useEffect, useRef, useState } from "react";
+import { safeMediaUrl } from "../movies/media";
+
+const currency = new Intl.NumberFormat("en-EG", { style: "currency", currency: "EGP" });
+
+export default function PublicSnackMenu({ token, onSignIn, onSelectSeats, onOpenCheckout }) {
+  return (
+    <SnackMenu
+      key={token ?? ""}
+      token={token}
+      onSignIn={onSignIn}
+      onSelectSeats={onSelectSeats}
+      onOpenCheckout={onOpenCheckout}
+    />
+  );
+}
+
+function SnackMenu({ token, onSignIn, onSelectSeats, onOpenCheckout }) {
+  const request = useRef(null);
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const [adding, setAdding] = useState("");
+  const [error, setError] = useState("");
+  const [cart, setCart] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/snacks", { signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Could not load the snack menu.");
+        if (!controller.signal.aborted) setResult({ attempt, catalog: data.catalog });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setResult({ attempt, error: error.message });
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
+  useEffect(() => () => request.current?.abort(), []);
+
+  const menu = result?.attempt === attempt ? result : null;
+
+  async function addToCart(snack) {
+    if (!token) {
+      onSignIn?.();
+      return;
+    }
+    if (request.current) return;
+
+    const controller = new AbortController();
+    request.current = controller;
+    setAdding(snack.id);
+    setError("");
+
+    let selectSeats = false;
+    try {
+      const response = await fetch("/api/snacks/" + encodeURIComponent(snack.id) + "/cart", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+        signal: controller.signal,
+      });
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      if (response.status === 401 && onSignIn) {
+        onSignIn();
+        return;
+      }
+
+      if (response.status === 409 && data.code === "NO_ACTIVE_BOOKING" && onSelectSeats) {
+        selectSeats = true;
+      } else if (!response.ok) {
+        setError(data.message || "Could not add this snack.");
+      } else {
+        setCart({ bookingId: data.bookingId, subtotal: data.snackSubtotal, name: snack.name });
+      }
+    } catch {
+      if (!controller.signal.aborted) setError("Could not reach the snack service. Try again.");
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) setAdding("");
+    }
+
+    if (selectSeats) onSelectSeats("Select seats before adding snacks.");
+  }
+
+  return (
+    <section>
+      <h1>Snacks &amp; Drinks</h1>
+      {!menu && <p role="status">Loading snacks…</p>}
+      {menu?.error && (
+        <>
+          <p role="alert">{menu.error}</p>
+          <button type="button" onClick={() => setAttempt((value) => value + 1)}>Retry</button>
+        </>
+      )}
+      {menu?.catalog && (menu.catalog.length ? (
+        <ul className="snack-menu">
+          {menu.catalog.map((snack) => {
+            const image = safeMediaUrl(snack.imageUrl);
+            return (
+              <li key={snack.id}>
+                <article>
+                  {image && <img src={image} alt="" width="160" loading="lazy" />}
+                  <h2>{snack.name}</h2>
+                  {snack.description && <p>{snack.description}</p>}
+                  <p>{currency.format(Number(snack.price))}</p>
+                  <button
+                    type="button"
+                    aria-label={"Add " + snack.name + " to cart"}
+                    disabled={Boolean(adding) || (!token && !onSignIn)}
+                    onClick={() => addToCart(snack)}
+                  >
+                    {adding === snack.id ? "Adding…" : "Add to cart"}
+                  </button>
+                </article>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p>No snacks are available right now.</p>)}
+      {error && <p role="alert">{error}</p>}
+      {cart && (
+        <>
+          <p role="status">{cart.name} added. Snack subtotal: {currency.format(Number(cart.subtotal))}.</p>
+          {onOpenCheckout && (
+            <button type="button" onClick={() => onOpenCheckout(cart.bookingId)}>Continue to checkout</button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

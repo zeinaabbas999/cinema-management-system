@@ -4,6 +4,7 @@ const prisma = require("./db");
 const { requireAuth } = require("./auth");
 
 const snacks = Router({ mergeParams: true });
+const snackMenu = Router();
 const snackFields = { id: true, name: true, description: true, price: true, stockQuantity: true };
 const orderFields = {
   status: true,
@@ -14,17 +15,19 @@ const orderFields = {
   },
 };
 
+const bookingFields = {
+  id: true,
+  status: true,
+  totalAmount: true,
+  holdExpiresAt: true,
+  showtime: { select: { status: true, startTime: true } },
+  snackOrder: { select: orderFields },
+};
+
 async function readBooking(db, bookingId, userId) {
   return db.booking.findFirst({
     where: { id: bookingId, userId },
-    select: {
-      id: true,
-      status: true,
-      totalAmount: true,
-      holdExpiresAt: true,
-      showtime: { select: { status: true, startTime: true } },
-      snackOrder: { select: orderFields },
-    },
+    select: bookingFields,
   });
 }
 
@@ -62,6 +65,20 @@ function handleError(error, res) {
   return res.status(500).json({ message: "Could not process the snack pre-order." });
 }
 
+snackMenu.get("/", async (_req, res) => {
+  try {
+    const catalog = await prisma.snack.findMany({
+      where: { isAvailable: true, stockQuantity: { gt: 0 } },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      select: { id: true, name: true, description: true, price: true, imageUrl: true },
+    });
+    return res.json({ catalog });
+  } catch (error) {
+    console.error("Public snack menu failed:", error.code ?? error.name);
+    return res.status(500).json({ message: "Could not load the snack menu." });
+  }
+});
+
 snacks.get("/", requireAuth, async (req, res) => {
   try {
     const booking = await readBooking(prisma, req.params.bookingId, req.user.id);
@@ -93,6 +110,45 @@ async function retrySnackTransaction(operation) {
   }
 }
 
+async function saveSnackOrder(tx, booking, items) {
+  if (items.length === 0) {
+    if (booking.snackOrder) await tx.snackOrder.delete({ where: { bookingId: booking.id } });
+    return { data: summary(booking, null) };
+  }
+
+  const available = await tx.snack.findMany({
+    where: { id: { in: items.map(({ snackId }) => snackId) }, isAvailable: true },
+    select: snackFields,
+  });
+  const catalog = new Map(available.map((snack) => [snack.id, snack]));
+  const lines = [];
+  let totalAmount = new Prisma.Decimal(0);
+
+  for (const { snackId, quantity } of items) {
+    const snack = catalog.get(snackId);
+    if (!snack || quantity > snack.stockQuantity) {
+      return { problem: { status: 409, message: snack
+        ? "Only " + snack.stockQuantity + " available for " + snack.name + "."
+        : "A selected snack is no longer available." } };
+    }
+    totalAmount = totalAmount.plus(snack.price.mul(quantity));
+    lines.push({ snackId, quantity, unitPrice: snack.price });
+  }
+
+  if (totalAmount.gt("99999999.99")) {
+    return { problem: { status: 400, message: "The snack total is too large." } };
+  }
+
+  // A pending order is a draft. Checkout must recheck and reserve stock atomically.
+  const order = await tx.snackOrder.upsert({
+    where: { bookingId: booking.id },
+    create: { bookingId: booking.id, totalAmount, items: { create: lines } },
+    update: { totalAmount, items: { deleteMany: {}, create: lines } },
+    select: orderFields,
+  });
+  return { data: summary(booking, order) };
+}
+
 snacks.put("/", requireAuth, async (req, res) => {
   const items = req.body?.items;
   if (!Array.isArray(items) || !items.every((item) =>
@@ -108,42 +164,7 @@ snacks.put("/", requireAuth, async (req, res) => {
       const problem = bookingProblem(booking);
       if (problem) return { problem };
 
-      if (items.length === 0) {
-        if (booking.snackOrder) await tx.snackOrder.delete({ where: { bookingId: booking.id } });
-        return { data: summary(booking, null) };
-      }
-
-      const available = await tx.snack.findMany({
-        where: { id: { in: items.map(({ snackId }) => snackId) }, isAvailable: true },
-        select: snackFields,
-      });
-      const catalog = new Map(available.map((snack) => [snack.id, snack]));
-      const lines = [];
-      let totalAmount = new Prisma.Decimal(0);
-
-      for (const { snackId, quantity } of items) {
-        const snack = catalog.get(snackId);
-        if (!snack || quantity > snack.stockQuantity) {
-          return { problem: { status: 409, message: snack
-            ? "Only " + snack.stockQuantity + " available for " + snack.name + "."
-            : "A selected snack is no longer available." } };
-        }
-        totalAmount = totalAmount.plus(snack.price.mul(quantity));
-        lines.push({ snackId, quantity, unitPrice: snack.price });
-      }
-
-      if (totalAmount.gt("99999999.99")) {
-        return { problem: { status: 400, message: "The snack total is too large." } };
-      }
-
-      // A pending order is a draft. Checkout must recheck and reserve stock atomically.
-      const order = await tx.snackOrder.upsert({
-        where: { bookingId: booking.id },
-        create: { bookingId: booking.id, totalAmount, items: { create: lines } },
-        update: { totalAmount, items: { deleteMany: {}, create: lines } },
-        select: orderFields,
-      });
-      return { data: summary(booking, order) };
+      return saveSnackOrder(tx, booking, items);
     });
 
     if (result.problem) return res.status(result.problem.status).json({ message: result.problem.message });
@@ -153,4 +174,43 @@ snacks.put("/", requireAuth, async (req, res) => {
   }
 });
 
-module.exports = snacks;
+snackMenu.post("/:snackId/cart", requireAuth, async (req, res) => {
+  if (req.user.role !== "CUSTOMER") {
+    return res.status(403).json({ message: "A customer account is required." });
+  }
+
+  try {
+    const result = await retrySnackTransaction(async (tx) => {
+      const now = new Date();
+      const booking = await tx.booking.findFirst({
+        where: {
+          userId: req.user.id,
+          status: "PENDING",
+          holdExpiresAt: { gt: now },
+          showtime: { status: "SCHEDULED", startTime: { gt: now } },
+          OR: [{ snackOrder: { is: null } }, { snackOrder: { is: { status: "PENDING" } } }],
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        select: bookingFields,
+      });
+
+      if (!booking || bookingProblem(booking)) return null;
+
+      const quantities = new Map(booking.snackOrder?.items.map(({ snackId, quantity }) => [snackId, quantity]));
+      const { snackId } = req.params;
+      quantities.set(snackId, (quantities.get(snackId) ?? 0) + 1);
+      const items = Array.from(quantities, ([snackId, quantity]) => ({ snackId, quantity }));
+      return { bookingId: booking.id, ...await saveSnackOrder(tx, booking, items) };
+    });
+
+    if (!result) {
+      return res.status(409).json({ code: "NO_ACTIVE_BOOKING", message: "Select seats before adding snacks." });
+    }
+    if (result.problem) return res.status(result.problem.status).json({ message: result.problem.message });
+    return res.json({ bookingId: result.bookingId, ...result.data });
+  } catch (error) {
+    return handleError(error, res);
+  }
+});
+
+module.exports = { snacks, snackMenu };
