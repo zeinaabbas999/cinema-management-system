@@ -36,6 +36,7 @@ export default function Navbar({
         <div className="customer-nav-actions">
           {user ? (
             <>
+              {["ADMIN", "STAFF"].includes(user.role) && <NavLink to="/admin" onNavigate={onNavigate}>Admin panel</NavLink>}
               {user.role === "CUSTOMER" && <NavLink to="/account" onNavigate={onNavigate}
                 aria-current={path === "/account" ? "page" : undefined}>Account</NavLink>}
               <button type="button" className="nav-secondary" onClick={onLogout}>Log out</button>
