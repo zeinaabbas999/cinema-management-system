@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const EMPTY_FORM = {
   title: "",
@@ -24,7 +24,7 @@ export default function AdminMovieManagement({ token }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  async function apiRequest(url, options = {}) {
+  const apiRequest = useCallback(async (url, options = {}) => {
     const response = await fetch(url, {
       ...options,
       headers: {
@@ -41,9 +41,9 @@ export default function AdminMovieManagement({ token }) {
     }
 
     return data;
-  }
+  }, [token]);
 
-  async function loadMovies() {
+  const loadMovies = useCallback(async (signal) => {
     if (!token) {
       setError("You must be logged in as an admin.");
       setLoading(false);
@@ -52,18 +52,24 @@ export default function AdminMovieManagement({ token }) {
 
     try {
       setError("");
-      const data = await apiRequest(API_URL);
+      const data = await apiRequest(API_URL, { signal });
+      if (signal?.aborted) return;
       setMovies(data.movies);
     } catch (err) {
-      setError(err.message);
+      if (!signal?.aborted) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }
+  }, [apiRequest, token]);
 
   useEffect(() => {
-    loadMovies();
-  }, [token]);
+    const controller = new AbortController();
+    const timer = setTimeout(() => loadMovies(controller.signal), 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [loadMovies]);
 
   function handleChange(event) {
     const { name, value } = event.target;

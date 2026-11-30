@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const API_URL = "/api/admin/halls";
 
@@ -27,7 +27,7 @@ export default function HallManagement({ token }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  async function apiRequest(url, options = {}) {
+  const apiRequest = useCallback(async (url, options = {}) => {
     const response = await fetch(url, {
       ...options,
       headers: {
@@ -44,9 +44,9 @@ export default function HallManagement({ token }) {
     }
 
     return data;
-  }
+  }, [token]);
 
-  async function loadHalls() {
+  const loadHalls = useCallback(async (signal) => {
     if (!token) {
       setError("You must be logged in as an admin.");
       setLoading(false);
@@ -55,18 +55,24 @@ export default function HallManagement({ token }) {
 
     try {
       setError("");
-      const data = await apiRequest(API_URL);
+      const data = await apiRequest(API_URL, { signal });
+      if (signal?.aborted) return;
       setHalls(data.halls);
     } catch (err) {
-      setError(err.message);
+      if (!signal?.aborted) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }
+  }, [apiRequest, token]);
 
   useEffect(() => {
-    loadHalls();
-  }, [token]);
+    const controller = new AbortController();
+    const timer = setTimeout(() => loadHalls(controller.signal), 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [loadHalls]);
 
   async function handleHallSubmit(event) {
     event.preventDefault();

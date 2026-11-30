@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const EMPTY_FORM = {
   name: "",
@@ -30,7 +30,7 @@ export default function AdminSnackManagement({ token }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  async function apiRequest(url, options = {}) {
+  const apiRequest = useCallback(async (url, options = {}) => {
     const response = await fetch(url, {
       ...options,
       headers: {
@@ -47,9 +47,9 @@ export default function AdminSnackManagement({ token }) {
     }
 
     return data;
-  }
+  }, [token]);
 
-  async function loadData() {
+  const loadData = useCallback(async (signal) => {
     if (!token) {
       setError("You must be logged in as an admin.");
       setLoading(false);
@@ -60,22 +60,28 @@ export default function AdminSnackManagement({ token }) {
       setError("");
 
       const [snackData, orderData] = await Promise.all([
-        apiRequest(API_URL),
-        apiRequest(`${API_URL}/orders`),
+        apiRequest(API_URL, { signal }),
+        apiRequest(`${API_URL}/orders`, { signal }),
       ]);
 
+      if (signal?.aborted) return;
       setSnacks(snackData.snacks);
       setOrders(orderData.orders);
     } catch (err) {
-      setError(err.message);
+      if (!signal?.aborted) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }
+  }, [apiRequest, token]);
 
   useEffect(() => {
-    loadData();
-  }, [token]);
+    const controller = new AbortController();
+    const timer = setTimeout(() => loadData(controller.signal), 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [loadData]);
 
   function handleChange(event) {
     const { name, value, type, checked } = event.target;
