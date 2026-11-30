@@ -17,6 +17,7 @@ const API_URL = "/api/admin/movies";
 export default function AdminMovieManagement({ token }) {
   const [movies, setMovies] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [posterFile, setPosterFile] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -71,7 +72,33 @@ export default function AdminMovieManagement({ token }) {
 
   function resetForm() {
     setForm(EMPTY_FORM);
+    setPosterFile(null);
     setEditingId(null);
+  }
+
+  async function uploadPoster() {
+    if (!posterFile) {
+      return form.posterUrl;
+    }
+
+    const formData = new FormData();
+    formData.append("poster", posterFile);
+
+    const response = await fetch(`${API_URL}/upload-poster`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData,
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(data.message || "Could not upload the poster.");
+    }
+
+    return data.posterUrl;
   }
 
   async function handleSubmit(event) {
@@ -92,6 +119,8 @@ export default function AdminMovieManagement({ token }) {
 
     try {
       setSaving(true);
+
+      movieData.posterUrl = await uploadPoster();
 
       if (editingId) {
         await apiRequest(`${API_URL}/${editingId}`, {
@@ -130,6 +159,7 @@ export default function AdminMovieManagement({ token }) {
       status: movie.status,
     });
 
+    setPosterFile(null);
     setError("");
     setMessage("");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -268,14 +298,20 @@ export default function AdminMovieManagement({ token }) {
             onChange={handleChange}
           />
 
-          <label htmlFor="posterUrl">Poster URL</label>
+          <label htmlFor="poster">Movie Poster</label>
           <input
-            id="posterUrl"
-            name="posterUrl"
-            type="url"
-            value={form.posterUrl}
-            onChange={handleChange}
+            id="poster"
+            name="poster"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            onChange={(event) => setPosterFile(event.target.files?.[0] || null)}
           />
+
+          {posterFile && <p>Selected: {posterFile.name}</p>}
+
+          {!posterFile && form.posterUrl && (
+            <p>Current poster: {form.posterUrl}</p>
+          )}
 
           <label htmlFor="trailerUrl">Trailer URL</label>
           <input
@@ -319,6 +355,7 @@ export default function AdminMovieManagement({ token }) {
           <table>
             <thead>
               <tr>
+                <th>Poster</th>
                 <th>Title</th>
                 <th>Duration</th>
                 <th>Genre</th>
@@ -330,6 +367,23 @@ export default function AdminMovieManagement({ token }) {
             <tbody>
               {movies.map((movie) => (
                 <tr key={movie.id}>
+                  <td>
+                    {movie.posterUrl ? (
+                      <img
+                        src={movie.posterUrl}
+                        alt={`${movie.title} poster`}
+                        style={{
+                          width: "80px",
+                          height: "110px",
+                          objectFit: "cover",
+                          borderRadius: "6px",
+                        }}
+                      />
+                    ) : (
+                      "No poster"
+                    )}
+                  </td>
+
                   <td>{movie.title}</td>
                   <td>{movie.durationMin} min</td>
                   <td>{movie.genre || "—"}</td>
