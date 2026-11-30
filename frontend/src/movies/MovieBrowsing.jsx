@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import MovieCard from "./MovieCard";
 import MovieDetails from "./MovieDetails";
+import { safeMediaUrl } from "./media";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Cairo",
@@ -66,6 +67,10 @@ export default function MovieBrowsing({ onBookShowtime, initialView = "home", on
   if (view === "home") return (
     <>
       <section className="cinema-hero">
+        {safeMediaUrl(showing?.posterUrl) && (
+          <img key={showing.posterUrl} className="cinema-hero-poster" src={safeMediaUrl(showing.posterUrl)} alt=""
+            onError={(event) => { event.currentTarget.hidden = true; }} />
+        )}
         <div className="cinema-container cinema-hero-inner">
           <h1>{showing?.title ?? "Cairo National Cinema"}</h1>
           {showing?.description && <p>{showing.description}</p>}

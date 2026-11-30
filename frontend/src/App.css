@@ -108,8 +108,27 @@
 .customer-layout .text-button:hover:not(:disabled) { background: var(--cinema-surface); }
 
 .customer-layout .cinema-hero {
-  background: linear-gradient(90deg, #18181af2 0%, #18181ab0 29%, #18181a04 70%),
-    var(--cinema-charcoal) url("/cnc-home-hero.png") center 46% / cover no-repeat;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(110deg, var(--cinema-charcoal) 35%, #311b1e);
+}
+.customer-layout .cinema-hero-poster {
+  position: absolute;
+  z-index: -2;
+  inset: 0 0 0 auto;
+  width: 52%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 32%;
+}
+.customer-layout .cinema-hero:has(.cinema-hero-poster:not([hidden]))::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, var(--cinema-charcoal) 45%, #18181a00 78%),
+    linear-gradient(0deg, #18181a85, transparent 60%);
 }
 
 .customer-layout .cinema-hero-inner {
@@ -321,7 +340,10 @@
   .customer-layout .cinema-brand img { width: 34px; height: 34px; }
   .customer-layout .customer-nav-actions button { padding-inline: .45rem; }
   .customer-layout .customer-nav-links a, .customer-layout .customer-nav-actions button { font-size: .72rem; }
-  .customer-layout .cinema-hero { background-position: 60% 46%; }
+  .customer-layout .cinema-hero-poster { width: 100%; object-position: 60% 28%; }
+  .customer-layout .cinema-hero:has(.cinema-hero-poster:not([hidden]))::before {
+    background: linear-gradient(90deg, #18181af2, #18181a65), linear-gradient(0deg, #18181ad9, transparent);
+  }
   .customer-layout .cinema-hero-inner { min-height: 23rem; }
   .customer-layout .cinema-hero h1 { max-width: 10ch; font-size: clamp(2.25rem, 9vw, 3.5rem); }
   .customer-layout .cinema-hero p { max-width: 29ch; }

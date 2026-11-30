@@ -1,0 +1,12 @@
+module.exports = [
+  ["focker-in-law", "Focker In-Law", "Comedy", 105, "English", "PG-13", "https://www.youtube.com/watch?v=vyISuWUWcFs", "Greg Focker finds himself on the other side of the family introduction when his son brings home his fiancée."],
+  ["sunrise-on-the-reaping", "The Hunger Games: Sunrise on the Reaping", "Action", 160, "English", "PG-13", "https://www.dolby.com/en-gb/experience/hunger-games-sunrise-on-the-reaping/", "Young Haymitch Abernathy is drawn into the Fiftieth Hunger Games, also known as the Second Quarter Quell."],
+  ["hexed", "Hexed", "Adventure", 110, "English", "PG", "https://movies.disney.com/hexed", "A teenager and her mother discover that her unusual abilities may be magic, leading them into a hidden realm."],
+  ["dune-part-three", "Dune: Part Three", "Science Fiction", 165, "English", "TBC", "https://www.youtube.com/watch?v=NdvqHc56lE0", "Adapted from Frank Herbert’s Dune Messiah, the conclusion to Denis Villeneuve’s trilogy follows Paul Atreides as he faces the consequences of his rise to power."],
+  ["avengers-doomsday", "Avengers: Doomsday", "Action", 165, "English", "TBC", "https://movies.disney.com/avengers-doomsday", "Heroes from three universes are thrust together when a threat puts all their worlds at risk."],
+  ["i-play-rocky", "I Play Rocky", "Biographical", 130, "English", "PG-13", "https://www.youtube.com/watch?v=V_g_Ut0jO-0", "An unknown actor named Sylvester Stallone risks losing the sale of his script by insisting that he also play Rocky Balboa."],
+  ["wala-kan-ala-el-bal", "Wala Kan Ala El Bal", "Comedy", 90, "Arabic", "TBC", "https://orientfilms.com/title-item/wala-kan-ala-el-bal/", "A tour guide in Luxor takes a wealthy businessman’s offer to help his daughter forget her ex, setting off a romance neither expected."],
+  ["f1", "F1 The Movie", "Action", 155, "English", "PG-13", "https://www.apple.com/tv-pr/originals/f1/", "A veteran Formula One driver returns to the grid to help a struggling team and race alongside a talented rookie."],
+  ["project-hail-mary", "Project Hail Mary", "Science Fiction", 156, "English", "PG-13", "https://www.sonypictures.com/movies/projecthailmary", "A science teacher wakes aboard a spacecraft with no memory of his mission and finds an unlikely ally as he tries to save Earth."],
+].map(([slug, title, genre, durationMin, language, ageRating, trailerUrl, description]) =>
+  ({ slug, title, genre, durationMin, language, ageRating, trailerUrl, description }));
