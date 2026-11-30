@@ -1,340 +1,181 @@
-const assert = require("node:assert/strict");
-const { randomUUID } = require("node:crypto");
-const { once } = require("node:events");
-const test = require("node:test");
-const jwt = require("jsonwebtoken");
+import { useEffect, useId, useRef, useState } from "react";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+const seatTypes = {
+  STANDARD: "Standard",
+  PREMIUM: "Premium",
+  ACCESSIBLE: "Accessible",
+};
+const activeStatuses = ["WAITING", "OFFERED"];
+const dateFormat = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Africa/Cairo",
+});
 
-function signToken(secret, userId) {
-  return jwt.sign({}, secret, {
-    algorithm: "HS256",
-    subject: userId,
-    expiresIn: "1h",
+async function requestWaitlist(token, path = "", options = {}) {
+  const response = await fetch("/api/waitlist" + path, {
+    ...options,
+    headers: { ...options.headers, Authorization: "Bearer " + token },
   });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || "Could not update the waitlist.");
+  return data;
 }
 
-test(
-  "waitlist API supports joining with seat preferences, viewing FIFO queue status, and leaving/cascading offers",
-  {
-    skip: testDatabaseUrl
-      ? false
-      : "Set TEST_DATABASE_URL to a separate migrated database",
-  },
-  async (t) => {
-    process.env.DATABASE_URL = testDatabaseUrl;
-    const secret = randomUUID() + randomUUID();
-    process.env.JWT_SECRET = secret;
+export default function WaitlistPanel({
+  showtimeId,
+  showtimeLabel = "",
+  isShowtimeFull = true,
+  availableSeatsCount,
+  token,
+  onUpdated,
+}) {
+  if (!token) return <p>Sign in to use the waitlist.</p>;
 
-    const app = require("../../server");
-    const prisma = require("../../db");
-    const { matchWaitlistForShowtime } = require("../../waitlistMatching");
+  const full = typeof availableSeatsCount === "number"
+    ? availableSeatsCount <= 0
+    : isShowtimeFull;
 
-    const server = app.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  return (
+    <WaitlistContent
+      key={JSON.stringify([token, showtimeId])}
+      token={token}
+      showtimeId={showtimeId}
+      showtimeLabel={showtimeLabel}
+      full={full}
+      onUpdated={onUpdated}
+    />
+  );
+}
 
-    const suffix = randomUUID().slice(0, 8);
-    const createdUserIds = [];
-    let movie;
-    let hall;
-    let seats = [];
-    let showtime;
-    let fullBooking;
+function WaitlistContent({ token, showtimeId, showtimeLabel, full, onUpdated }) {
+  const seatTypeId = useId();
+  const request = useRef(null);
+  const [seatCount, setSeatCount] = useState("1");
+  const [preferredSeatType, setPreferredSeatType] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
-    t.after(async () => {
-      try {
-        await new Promise((resolve, reject) => {
-          server.close((err) => (err ? reject(err) : resolve()));
-          server.closeAllConnections();
-        });
-      } finally {
-        try {
-          if (showtime?.id) {
-            const entries = await prisma.waitlistEntry.findMany({
-              where: { showtimeId: showtime.id },
-              select: { id: true },
-            });
-            const entryIds = entries.map((e) => e.id);
-            if (entryIds.length > 0) {
-              const offers = await prisma.waitlistOffer.findMany({
-                where: { waitlistEntryId: { in: entryIds } },
-                select: { id: true },
-              });
-              const offerIds = offers.map((o) => o.id);
-              if (offerIds.length > 0) {
-                await prisma.seatAllocation.deleteMany({
-                  where: { waitlistOfferId: { in: offerIds } },
-                });
-                await prisma.waitlistOffer.deleteMany({
-                  where: { id: { in: offerIds } },
-                });
-              }
-              await prisma.waitlistEntry.deleteMany({
-                where: { id: { in: entryIds } },
-              });
-            }
-          }
-
-          if (fullBooking?.id) {
-            await prisma.seatAllocation.deleteMany({
-              where: { bookingId: fullBooking.id },
-            });
-            await prisma.bookingSeat.deleteMany({
-              where: { bookingId: fullBooking.id },
-            });
-            await prisma.booking.deleteMany({
-              where: { id: fullBooking.id },
-            });
-          }
-
-          if (showtime?.id) {
-            await prisma.seatAllocation.deleteMany({
-              where: { showtimeId: showtime.id },
-            });
-            await prisma.showtime.deleteMany({
-              where: { id: showtime.id },
-            });
-          }
-
-          if (seats.length > 0) {
-            await prisma.seat.deleteMany({
-              where: { id: { in: seats.map((s) => s.id) } },
-            });
-          }
-
-          if (hall?.id) {
-            await prisma.hall.deleteMany({ where: { id: hall.id } });
-          }
-
-          if (movie?.id) {
-            await prisma.movie.deleteMany({ where: { id: movie.id } });
-          }
-
-          if (createdUserIds.length > 0) {
-            await prisma.notification.deleteMany({
-              where: { userId: { in: createdUserIds } },
-            });
-            await prisma.user.deleteMany({
-              where: { id: { in: createdUserIds } },
-            });
-          }
-        } finally {
-          await prisma.$disconnect();
-        }
-      }
-    });
-
-    const makeUser = async (label, role = "CUSTOMER") => {
-      const user = await prisma.user.create({
-        data: {
-          name: `WL ${label} ${suffix}`,
-          email: `wl-${label}-${suffix}-${randomUUID().slice(0, 6)}@example.com`,
-          passwordHash: "test-hash-not-used",
-          role,
-        },
+  useEffect(() => {
+    const controller = new AbortController();
+    requestWaitlist(token, "/me", { signal: controller.signal })
+      .then(({ entries }) => {
+        if (!controller.signal.aborted) setResult({ revision, entries });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setResult({ revision, error: error.message });
       });
-      createdUserIds.push(user.id);
-      return user;
-    };
+    return () => controller.abort();
+  }, [token, revision]);
 
-    const customer1 = await makeUser("c1");
-    const customer2 = await makeUser("c2");
-    const occupant = await makeUser("occ");
-    const staffUser = await makeUser("staff", "STAFF");
+  useEffect(() => () => request.current?.abort(), []);
 
-    movie = await prisma.movie.create({
-      data: {
-        title: `WL Movie ${suffix}`,
-        durationMin: 120,
-        status: "NOW_SHOWING",
-      },
-    });
+  const current = result?.revision === revision ? result : null;
+  const entries = current?.entries?.filter((entry) =>
+    activeStatuses.includes(entry.status) && (!showtimeId || entry.showtimeId === showtimeId)
+  ) ?? [];
 
-    hall = await prisma.hall.create({
-      data: { name: `WL Hall ${suffix}`, isActive: true },
-    });
-
-    seats = await Promise.all([
-      prisma.seat.create({
-        data: { hallId: hall.id, rowLabel: "A", seatNumber: 1, type: "STANDARD" },
-      }),
-      prisma.seat.create({
-        data: { hallId: hall.id, rowLabel: "A", seatNumber: 2, type: "PREMIUM" },
-      }),
-    ]);
-
-    const startTime = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
-    const endTime = new Date(startTime.getTime() + 2 * 60 * 60 * 1000);
-
-    showtime = await prisma.showtime.create({
-      data: {
-        movieId: movie.id,
-        hallId: hall.id,
-        startTime,
-        endTime,
-        basePrice: "15.00",
-        status: "SCHEDULED",
-      },
-    });
-
-    const token1 = signToken(secret, customer1.id);
-    const token2 = signToken(secret, customer2.id);
-    const staffToken = signToken(secret, staffUser.id);
-
-    // 1. Rejects joining when seats are still open
-    const notFullRes = await fetch(`${baseUrl}/api/waitlist`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token1}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ showtimeId: showtime.id, seatCount: 1 }),
-    });
-    assert.equal(notFullRes.status, 409);
-
-    // Fill all seats so showtime is full
-    fullBooking = await prisma.booking.create({
-      data: {
-        userId: occupant.id,
-        showtimeId: showtime.id,
-        status: "CONFIRMED",
-        totalAmount: "30.00",
-      },
-    });
-
-    for (const s of seats) {
-      await prisma.bookingSeat.create({
-        data: {
-          bookingId: fullBooking.id,
-          seatId: s.id,
-          priceAtBooking: "15.00",
-        },
-      });
-      await prisma.seatAllocation.create({
-        data: {
-          showtimeId: showtime.id,
-          seatId: s.id,
-          bookingId: fullBooking.id,
-          status: "CONFIRMED",
-        },
-      });
-    }
-
-    // 2. Rejects non-customer role and invalid preference inputs
-    const staffJoinRes = await fetch(`${baseUrl}/api/waitlist`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${staffToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ showtimeId: showtime.id, seatCount: 1 }),
-    });
-    assert.equal(staffJoinRes.status, 403);
-
-    const badPrefRes = await fetch(`${baseUrl}/api/waitlist`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token1}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        showtimeId: showtime.id,
-        seatCount: 1,
-        preferredSeatType: "VIP_LOUNGE",
-      }),
-    });
-    assert.equal(badPrefRes.status, 400);
-
-    // 3. Customer 1 joins with PREMIUM seat preference -> queuePosition #1
-    const join1Res = await fetch(`${baseUrl}/api/waitlist`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token1}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        showtimeId: showtime.id,
-        seatCount: 1,
-        preferredSeatType: "PREMIUM",
-      }),
-    });
-    assert.equal(join1Res.status, 201);
-    const join1Data = await join1Res.json();
-    assert.equal(join1Data.entry.queuePosition, 1);
-    assert.equal(join1Data.entry.preferredSeatType, "PREMIUM");
-
-    // Duplicate join for same showtime is rejected
-    const dupRes = await fetch(`${baseUrl}/api/waitlist`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token1}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ showtimeId: showtime.id, seatCount: 1 }),
-    });
-    assert.equal(dupRes.status, 409);
-
-    // 4. Customer 2 joins with no seat type preference -> queuePosition #2
-    const join2Res = await fetch(`${baseUrl}/api/waitlist`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token2}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        showtimeId: showtime.id,
-        seatCount: 1,
-        preferredSeatType: null,
-      }),
-    });
-    assert.equal(join2Res.status, 201);
-    const join2Data = await join2Res.json();
-    assert.equal(join2Data.entry.queuePosition, 2);
-
-    // 5. GET /api/waitlist/me reports accurate queue positions
-    const me2Res = await fetch(`${baseUrl}/api/waitlist/me`, {
-      headers: { Authorization: `Bearer ${token2}` },
-    });
-    assert.equal(me2Res.status, 200);
-    const me2Data = await me2Res.json();
-    assert.equal(me2Data.entries.length, 1);
-    assert.equal(me2Data.entries[0].queuePosition, 2);
-    assert.equal(me2Data.entries[0].totalWaiting, 2);
-
-    // 6. Release 1 seat and run matching -> Customer 1 gets OFFERED, then leaves -> cascades to Customer 2
-    await prisma.seatAllocation.deleteMany({
-      where: { showtimeId: showtime.id, seatId: seats[1].id },
-    });
-    await matchWaitlistForShowtime(prisma, showtime.id);
-
-    // Customer 2 cannot delete Customer 1's entry
-    const forbiddenDel = await fetch(
-      `${baseUrl}/api/waitlist/${join1Data.entry.id}`,
-      {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token2}` },
-      }
-    );
-    assert.equal(forbiddenDel.status, 403);
-
-    // Customer 1 leaves while OFFERED -> releases seat and automatically offers to Customer 2
-    const leave1Res = await fetch(
-      `${baseUrl}/api/waitlist/${join1Data.entry.id}`,
-      {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token1}` },
-      }
-    );
-    assert.equal(leave1Res.status, 200);
-    const leave1Data = await leave1Res.json();
-    assert.equal(leave1Data.entry.status, "CANCELLED");
-
-    const me2AfterCascade = await fetch(`${baseUrl}/api/waitlist/me`, {
-      headers: { Authorization: `Bearer ${token2}` },
-    });
-    const me2AfterData = await me2AfterCascade.json();
-    assert.equal(me2AfterData.entries[0].status, "OFFERED");
-    assert.equal(me2AfterData.entries[0].activeOffer.seats.length, 1);
+  function reload() {
+    setRevision((value) => value + 1);
   }
-);
+
+  async function changeWaitlist(path, options) {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    setError("");
+    setMessage("");
+
+    let data;
+    try {
+      data = await requestWaitlist(token, path, { ...options, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setMessage(data.message);
+      reload();
+    } catch (error) {
+      if (!controller.signal.aborted) setError(error.message);
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+    if (data) onUpdated?.(data);
+  }
+
+  function join(event) {
+    event.preventDefault();
+    return changeWaitlist("", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        showtimeId,
+        seatCount: Number(seatCount),
+        preferredSeatType: preferredSeatType || null,
+      }),
+    });
+  }
+
+  return (
+    <section>
+      <h2>Waitlist{showtimeLabel ? " — " + showtimeLabel : ""}</h2>
+      {message && <p role="status">{message}</p>}
+      {error && <p role="alert">{error}</p>}
+      {!current && <p role="status">Loading your waitlist…</p>}
+      {current?.error && (
+        <>
+          <p role="alert">{current.error}</p>
+          <button type="button" onClick={reload}>Retry</button>
+        </>
+      )}
+      {current?.entries && (
+        <>
+          {entries.length ? (
+            <ul>
+              {entries.map((entry) => (
+                <li key={entry.id}>
+                  <h3>{entry.showtime.movieTitle}</h3>
+                  <p>{entry.showtime.hallName} · {dateFormat.format(new Date(entry.showtime.startTime))} (Cairo time)</p>
+                  <p>Requested seats: {entry.seatCount} · {seatTypes[entry.preferredSeatType] ?? "Any seat type"}</p>
+                  {entry.queuePosition !== null && <p>Queue position: {entry.queuePosition}</p>}
+                  <p>Status: {entry.status === "OFFERED" ? "Offered" : "Waiting"}</p>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => changeWaitlist("/" + encodeURIComponent(entry.id), { method: "DELETE" })}
+                  >
+                    Leave waitlist
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : <p>You have no active waitlist entries{showtimeId ? " for this showtime" : ""}.</p>}
+
+          {showtimeId && full && entries.length === 0 && (
+            <form onSubmit={join}>
+              <fieldset disabled={busy}>
+                <legend>Join the waitlist</legend>
+                <label>
+                  Number of seats
+                  <input type="number" min={1} max={10} step={1} required value={seatCount}
+                    onChange={(event) => setSeatCount(event.target.value)} />
+                </label>
+                <label htmlFor={seatTypeId}>Preferred seat type</label>
+                <select id={seatTypeId} value={preferredSeatType}
+                  onChange={(event) => setPreferredSeatType(event.target.value)}>
+                  <option value="">Any seat type</option>
+                  {Object.entries(seatTypes).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+                <button type="submit">{busy ? "Joining…" : "Join waitlist"}</button>
+              </fieldset>
+            </form>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

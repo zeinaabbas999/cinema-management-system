@@ -168,7 +168,7 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
               movie: { select: { title: true } },
             },
           },
-          payments: true,
+          payments: { where: { status: "SUCCESS" }, select: { id: true } },
         },
       });
 
@@ -241,6 +241,36 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
         };
       }
 
+      const snackOrder = await tx.snackOrder.findUnique({
+        where: { bookingId: booking.id },
+        select: {
+          id: true,
+          status: true,
+          items: {
+            orderBy: { snackId: "asc" },
+            select: { snackId: true, quantity: true },
+          },
+        },
+      });
+
+      // Once preparation has started, staff handles the order and its stock.
+      if (snackOrder && ["PENDING", "CONFIRMED"].includes(snackOrder.status)) {
+        await tx.snackOrder.update({
+          where: { id: snackOrder.id },
+          data: { status: "CANCELLED" },
+        });
+
+        // Only a successful checkout deducts inventory.
+        if (snackOrder.status === "CONFIRMED" && booking.status === "CONFIRMED" && booking.payments.length) {
+          for (const item of snackOrder.items) {
+            await tx.snack.update({
+              where: { id: item.snackId },
+              data: { stockQuantity: { increment: item.quantity } },
+            });
+          }
+        }
+      }
+
       const cancelledBooking = await tx.booking.findUnique({
         where: { id: booking.id },
         select: {
@@ -311,7 +341,7 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
           notification,
         },
       };
-    });
+    }, { isolationLevel: "Serializable" });
 
     if (result.error) {
       return res
@@ -321,6 +351,9 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
 
     return res.status(200).json(result.data);
   } catch (error) {
+    if (error.code === "P2034") {
+      return res.status(409).json({ message: "The booking changed. Refresh and try again." });
+    }
     console.error("Booking cancellation failed:", error.code ?? error.name);
     return res.status(500).json({ message: "Could not cancel the booking." });
   }

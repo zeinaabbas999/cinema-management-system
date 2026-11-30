@@ -31,6 +31,7 @@ test(
     let movie;
     let hall;
     let seat;
+    const snackIds = [];
 
     t.after(async () => {
       try {
@@ -63,11 +64,15 @@ test(
               await prisma.bookingSeat.deleteMany({
                 where: { bookingId: { in: bookingIds } },
               });
+              await prisma.snackOrder.deleteMany({
+                where: { bookingId: { in: bookingIds } },
+              });
               await prisma.booking.deleteMany({
                 where: { id: { in: bookingIds } },
               });
             }
           }
+          await prisma.snack.deleteMany({ where: { id: { in: snackIds } } });
           if (seat) await prisma.seat.deleteMany({ where: { id: seat.id } });
           if (hall) await prisma.hall.deleteMany({ where: { id: hall.id } });
           if (movie) await prisma.movie.deleteMany({ where: { id: movie.id } });
@@ -136,6 +141,29 @@ test(
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       return { status: res.status, data: await res.json() };
+    }
+
+    async function createSnackOrder(bookingId, status) {
+      const snack = await prisma.snack.create({
+        data: { name: "Cancellation snack " + suffix, price: "3.50", stockQuantity: 5 },
+      });
+      snackIds.push(snack.id);
+      const order = await prisma.snackOrder.create({
+        data: {
+          bookingId,
+          status,
+          totalAmount: "7.00",
+          items: { create: { snackId: snack.id, quantity: 2, unitPrice: "3.50" } },
+        },
+      });
+      return { snackId: snack.id, orderId: order.id };
+    }
+
+    async function assertSnackOrder(fixture, status, stockQuantity) {
+      const order = await prisma.snackOrder.findUniqueOrThrow({ where: { id: fixture.orderId } });
+      const snack = await prisma.snack.findUniqueOrThrow({ where: { id: fixture.snackId } });
+      assert.equal(order.status, status);
+      assert.equal(snack.stockQuantity, stockQuantity);
     }
 
     await t.test("rejects cancellation within 24 hours of showtime", async () => {
@@ -231,6 +259,7 @@ test(
           },
         });
 
+        const snacks = await createSnackOrder(booking.id, "CONFIRMED");
         const res = await cancelBooking(booking.id, ownerToken);
         assert.equal(res.status, 200);
         assert.equal(res.data.booking.status, "CANCELLED");
@@ -251,6 +280,7 @@ test(
 
         const repeat = await cancelBooking(booking.id, ownerToken);
         assert.equal(repeat.status, 409);
+        await assertSnackOrder(snacks, "CANCELLED", 7);
 
         await prisma.notification.deleteMany({
           where: { userId: owner.id },
@@ -258,6 +288,7 @@ test(
         await prisma.auditLog.deleteMany({
           where: { entityId: booking.id },
         });
+        await prisma.snackOrder.delete({ where: { id: snacks.orderId } });
         await prisma.payment.deleteMany({ where: { id: payment.id } });
         await prisma.booking.delete({ where: { id: booking.id } });
         await prisma.showtime.delete({ where: { id: futureShowtime.id } });
@@ -303,6 +334,7 @@ test(
           },
         });
 
+        const snacks = await createSnackOrder(booking.id, "CONFIRMED");
         const [resA, resB] = await Promise.all([
           cancelBooking(booking.id, ownerToken),
           cancelBooking(booking.id, ownerToken),
@@ -310,6 +342,7 @@ test(
 
         const statuses = [resA.status, resB.status].sort((a, b) => a - b);
         assert.deepEqual(statuses, [200, 409]);
+        await assertSnackOrder(snacks, "CANCELLED", 7);
 
         const notifications = await prisma.notification.findMany({
           where: {
@@ -334,10 +367,57 @@ test(
         await prisma.auditLog.deleteMany({
           where: { entityId: booking.id },
         });
+        await prisma.snackOrder.delete({ where: { id: snacks.orderId } });
         await prisma.payment.deleteMany({ where: { id: payment.id } });
         await prisma.booking.delete({ where: { id: booking.id } });
         await prisma.showtime.delete({ where: { id: futureShowtime.id } });
       }
     );
+
+    await t.test("cancels an unpaid snack draft without increasing inventory", async () => {
+      await checkOtherSnackState("PENDING", "PENDING", "CANCELLED", 72);
+    });
+
+    await t.test("leaves prepared or already-cancelled snacks and their stock alone", async () => {
+      await checkOtherSnackState("CONFIRMED", "PREPARING", "PREPARING", 96);
+      await checkOtherSnackState("CONFIRMED", "READY", "READY", 120);
+      await checkOtherSnackState("CONFIRMED", "COLLECTED", "COLLECTED", 144);
+      await checkOtherSnackState("CONFIRMED", "CANCELLED", "CANCELLED", 168);
+    });
+
+    async function checkOtherSnackState(bookingStatus, orderStatus, expectedStatus, hoursAway) {
+      const startTime = new Date(Date.now() + hoursAway * 3_600_000);
+      const showtime = await prisma.showtime.create({
+        data: {
+          movieId: movie.id, hallId: hall.id, startTime,
+          endTime: new Date(startTime.getTime() + 2 * 3_600_000),
+          basePrice: "15.00",
+        },
+      });
+
+      try {
+        const booking = await prisma.booking.create({
+          data: { userId: owner.id, showtimeId: showtime.id, status: bookingStatus, totalAmount: "15.00" },
+        });
+
+        try {
+          if (bookingStatus === "CONFIRMED") {
+            await prisma.payment.create({
+              data: { bookingId: booking.id, amount: "15.00", method: "SIMULATED_CARD", status: "SUCCESS" },
+            });
+          }
+          const snacks = await createSnackOrder(booking.id, orderStatus);
+          assert.equal((await cancelBooking(booking.id, ownerToken)).status, 200);
+          await assertSnackOrder(snacks, expectedStatus, 5);
+        } finally {
+          await prisma.auditLog.deleteMany({ where: { entityId: booking.id } });
+          await prisma.snackOrder.deleteMany({ where: { bookingId: booking.id } });
+          await prisma.payment.deleteMany({ where: { bookingId: booking.id } });
+          await prisma.booking.delete({ where: { id: booking.id } });
+        }
+      } finally {
+        await prisma.showtime.delete({ where: { id: showtime.id } });
+      }
+    }
   }
 );
