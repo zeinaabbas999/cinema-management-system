@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const API_URL = "/api/admin/showtimes";
 
@@ -26,7 +26,7 @@ export default function ShowtimeScheduling({ token }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  async function apiRequest(url, options = {}) {
+  const apiRequest = useCallback(async (url, options = {}) => {
     const response = await fetch(url, {
       ...options,
       headers: {
@@ -43,9 +43,9 @@ export default function ShowtimeScheduling({ token }) {
     }
 
     return data;
-  }
+  }, [token]);
 
-  async function loadData() {
+  const loadData = useCallback(async (signal) => {
     if (!token) {
       setError("You must be logged in as an admin.");
       setLoading(false);
@@ -56,23 +56,29 @@ export default function ShowtimeScheduling({ token }) {
       setError("");
 
       const [showtimeData, optionsData] = await Promise.all([
-        apiRequest(API_URL),
-        apiRequest(`${API_URL}/options`),
+        apiRequest(API_URL, { signal }),
+        apiRequest(`${API_URL}/options`, { signal }),
       ]);
 
+      if (signal?.aborted) return;
       setShowtimes(showtimeData.showtimes);
       setMovies(optionsData.movies);
       setHalls(optionsData.halls);
     } catch (err) {
-      setError(err.message);
+      if (!signal?.aborted) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }
+  }, [apiRequest, token]);
 
   useEffect(() => {
-    loadData();
-  }, [token]);
+    const controller = new AbortController();
+    const timer = setTimeout(() => loadData(controller.signal), 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [loadData]);
 
   function handleChange(event) {
     const { name, value } = event.target;

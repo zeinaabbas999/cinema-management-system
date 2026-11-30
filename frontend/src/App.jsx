@@ -8,7 +8,25 @@ import RegisterForm from "./RegisterForm";
 import CustomerAccount from "./account/CustomerAccount";
 import SeatSelection from "./SeatSelection";
 import Checkout from "./Checkout";
+import AdminLayout from "./layouts/AdminLayout";
+import AdminDashboard from "./admin/AdminDashboard";
+import AdminMovieManagement from "./admin/AdminMovieManagement";
+import HallManagement from "./admin/HallManagement";
+import ShowtimeScheduling from "./admin/ShowtimeScheduling";
+import AdminSnackManagement from "./admin/AdminSnackManagement";
+import AdminBookingManagement from "./admin/AdminBookingManagement";
+import AdminUserManagement from "./admin/AdminUserManagement";
 import "./App.css";
+
+const adminPages = [
+  { to: "/admin", label: "Dashboard", Screen: AdminDashboard },
+  { to: "/admin/movies", label: "Movies", Screen: AdminMovieManagement },
+  { to: "/admin/halls", label: "Halls", Screen: HallManagement },
+  { to: "/admin/showtimes", label: "Showtimes", Screen: ShowtimeScheduling },
+  { to: "/admin/snacks", label: "Snacks", Screen: AdminSnackManagement },
+  { to: "/admin/bookings", label: "Bookings", Screen: AdminBookingManagement, staff: true },
+  { to: "/admin/users", label: "Users", Screen: AdminUserManagement },
+];
 
 function currentLocation() {
   return window.location.pathname + window.location.search;
@@ -75,9 +93,29 @@ function App() {
     navigate("/bookings/" + encodeURIComponent(bookingId) + "/checkout");
   }
 
-  const requiresLogin = pathname === "/account" || Boolean(checkoutRoute);
+  const adminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
+  const role = session?.user.role;
+  const pages = adminPages.filter(({ staff }) => role === "ADMIN" || (role === "STAFF" && staff));
+  const requiresLogin = pathname === "/account" || Boolean(checkoutRoute) || adminRoute;
   const showingLogin = pathname === "/login" || (requiresLogin && !token);
   let page;
+
+  function logout() {
+    setSession(null);
+    navigate("/", "You’re signed out.", true);
+  }
+
+  if (adminRoute && token && pages.length) {
+    const adminPath = pathname === "/admin" && role === "STAFF" ? "/admin/bookings" : pathname;
+    const Screen = pages.find(({ to }) => to === adminPath)?.Screen;
+    return (
+      <AdminLayout user={session.user} pages={pages} path={adminPath} onNavigate={navigate} onLogout={logout}>
+        {Screen ? <Screen key={adminPath} token={token} onNavigate={(target) => navigate("/admin/" + target)} /> : (
+          <section><h1>Page unavailable</h1><p>This admin page is unavailable for your account.</p></section>
+        )}
+      </AdminLayout>
+    );
+  }
 
   if (showingLogin || pathname === "/signup") {
     const returnTo = showingLogin && pathname !== "/login" ? location : authReturn;
@@ -91,6 +129,11 @@ function App() {
         </button>
       </section>
     );
+  } else if (adminRoute) {
+    page = <section className="catalog-page">
+      <h1>Admin access required</h1>
+      <button type="button" onClick={() => navigate("/")}>Back to home</button>
+    </section>;
   } else if (pathname === "/" || pathname === "/movies") {
     page = <MovieBrowsing key={pathname} initialView={pathname === "/" ? "home" : "catalog"}
       onOpenMovie={openMovie} onViewMovies={() => navigate("/movies")} />;
@@ -135,10 +178,7 @@ function App() {
       onNavigate={navigate}
       onLoginClick={() => requestLogin(location)}
       onSignupClick={() => navigate("/signup")}
-      onLogout={() => {
-        setSession(null);
-        navigate("/", "You’re signed out.");
-      }}
+      onLogout={logout}
     >
       {notice && <p className="site-notice" role="status">{notice}</p>}
       {page}
