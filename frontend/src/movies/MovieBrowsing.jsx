@@ -2,8 +2,13 @@ import { useEffect, useState } from "react";
 import MovieCard from "./MovieCard";
 import MovieDetails from "./MovieDetails";
 
-export default function MovieBrowsing({ onBookShowtime, initialView = "home" }) {
-  const [result, setResult] = useState({});
+const dateFormat = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Cairo",
+});
+
+export default function MovieBrowsing({ onBookShowtime, initialView = "home", onOpenMovie, onViewMovies }) {
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [view, setView] = useState(initialView);
   const [selection, setSelection] = useState(null);
   const [query, setQuery] = useState("");
@@ -13,115 +18,137 @@ export default function MovieBrowsing({ onBookShowtime, initialView = "home" }) 
   const [finderDate, setFinderDate] = useState("");
 
   function openMovie(movieId, chosenDate) {
-    setSelection({ movieId, date: chosenDate });
+    if (onOpenMovie) onOpenMovie(movieId, chosenDate);
+    else setSelection({ movieId, date: chosenDate });
+  }
+
+  function viewMovies() {
+    if (onViewMovies) onViewMovies();
+    else setView("catalog");
   }
 
   useEffect(() => {
     const controller = new AbortController();
-
-    async function loadMovies() {
-      try {
-        const response = await fetch("/api/movies", { signal: controller.signal });
+    fetch("/api/movies", { signal: controller.signal })
+      .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.message || "Could not load movies.");
-        setResult({ movies: data.movies });
-      } catch (error) {
-        if (!controller.signal.aborted) setResult({ error: error.message });
-      }
-    }
-
-    loadMovies();
+        if (!controller.signal.aborted) setResult({ attempt, movies: data.movies });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setResult({ attempt, error: error.message });
+      });
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
   if (selection) {
-    return (
-      <MovieDetails
-        key={selection.movieId}
-        movieId={selection.movieId}
-        initialDate={selection.date}
-        onBack={() => setSelection(null)}
-        onBookShowtime={onBookShowtime}
-      />
-    );
+    return <MovieDetails key={selection.movieId} movieId={selection.movieId} initialDate={selection.date}
+      onBack={() => setSelection(null)} onBookShowtime={onBookShowtime} />;
   }
 
-  const { movies, error } = result;
-  if (!movies) {
-    return <p role={error ? "alert" : "status"}>{error || "Loading movies…"}</p>;
-  }
-
-  const featured = movies[0];
-  const genres = [...new Set(movies.map((movie) => movie.genre).filter(Boolean))].sort();
+  const current = result?.attempt === attempt ? result : null;
+  const movies = current?.movies ?? [];
+  const showing = movies.find((movie) => movie.showDates.length) ?? movies[0];
+  const genres = [...new Set(movies.map(({ genre }) => genre).filter(Boolean))].sort();
   const search = query.trim().toLowerCase();
-  const finderDates = movies.find((movie) => movie.id === finderMovie)?.showDates ?? [];
+  const finderDates = movies.find(({ id }) => id === finderMovie)?.showDates ?? [];
   const matchingMovies = movies.filter((movie) =>
-    movie.title.toLowerCase().includes(search) &&
-    (!genre || movie.genre === genre) &&
+    movie.title.toLowerCase().includes(search) && (!genre || movie.genre === genre) &&
     (!date || movie.showDates.includes(date))
   );
 
-  return view === "home" ? (
-    <section>
-      <h1>City Cinema</h1>
-      {featured ? (
-        <>
-          <section>
-            <h2>Featured movie</h2>
-            <MovieCard movie={featured} onOpenMovie={openMovie} />
-          </section>
-          <form onSubmit={(event) => {
-            event.preventDefault();
-            if (finderMovie) openMovie(finderMovie, finderDate);
-          }}>
-            <h2>Find showtimes</h2>
-            <label htmlFor="finder-movie">Movie</label>
-            <select id="finder-movie" value={finderMovie} onChange={(event) => {
+  const listingMessage = !current
+    ? <p role="status">Loading movies…</p>
+    : current.error
+      ? <><p role="alert">{current.error}</p><button type="button" onClick={() => setAttempt((n) => n + 1)}>Try again</button></>
+      : null;
+
+  if (view === "home") return (
+    <>
+      <section className="cinema-hero">
+        <div className="cinema-container cinema-hero-inner">
+          <h1>{showing?.title ?? "Cairo National Cinema"}</h1>
+          {showing?.description && <p>{showing.description}</p>}
+          <button type="button" onClick={() => showing ? openMovie(showing.id) : viewMovies()}>
+            {showing ? "Book tickets" : "Browse movies"}
+          </button>
+        </div>
+      </section>
+
+      <section className="showtime-finder" aria-labelledby="find-showtimes-heading">
+        <form className="cinema-container showtime-finder-inner" onSubmit={(event) => {
+          event.preventDefault();
+          if (finderMovie) openMovie(finderMovie, finderDate);
+        }}>
+          <h2 id="find-showtimes-heading">Find showtimes</h2>
+          <div className="finder-field"><label htmlFor="finder-movie">Movie</label>
+            <select id="finder-movie" value={finderMovie} disabled={!movies.length} onChange={(event) => {
               setFinderMovie(event.target.value);
               setFinderDate("");
             }}>
-              <option value="">Select a movie</option>
+              <option value="">{movies.length ? "Select a movie" : "No movies available"}</option>
               {movies.map((movie) => <option key={movie.id} value={movie.id}>{movie.title}</option>)}
             </select>
-            <label htmlFor="finder-date">Date</label>
-            <select id="finder-date" value={finderDate} onChange={(event) => setFinderDate(event.target.value)}>
-              <option value="">Any date</option>
-              {finderDates.map((value) => <option key={value}>{value}</option>)}
+          </div>
+          <div className="finder-field"><label htmlFor="finder-date">Date</label>
+            <select id="finder-date" value={finderDate} disabled={!finderDates.length} onChange={(event) => setFinderDate(event.target.value)}>
+              <option value="">{!finderMovie ? "Select a movie first" : finderDates.length ? "Any date" : "No dates available"}</option>
+              {finderDates.map((value) => (
+                <option key={value} value={value}>{dateFormat.format(new Date(value))}</option>
+              ))}
             </select>
-            <button type="submit" disabled={!finderMovie}>Find showtimes</button>
-          </form>
-          <section>
-            <h2>Now showing</h2>
-            <div className="movie-grid">
-              {movies.slice(0, 4).map((movie) => (
-                <MovieCard key={movie.id} movie={movie} onOpenMovie={openMovie} />
+          </div>
+          <button type="submit" disabled={!finderMovie}>Find showtimes</button>
+        </form>
+      </section>
+
+      <section className="cinema-container now-showing">
+        <div className="cinema-section-heading">
+          <h2>Now showing</h2>
+          <button type="button" className="text-button" onClick={viewMovies}>View all movies <span aria-hidden="true">→</span></button>
+        </div>
+        {listingMessage}
+        {current?.movies && (movies.length ? (
+          <div className="movie-grid">
+            {movies.slice(0, 4).map((movie) => (
+              <MovieCard key={movie.id} movie={movie} onOpenMovie={openMovie} />
+            ))}
+          </div>
+        ) : (
+          <>
+            <p>No movies are showing yet.</p>
+            <div className="movie-grid" aria-hidden="true">
+              {Array.from({ length: 4 }, (_, index) => (
+                <div className="movie-poster movie-poster-placeholder" key={index}><span>CNC</span></div>
               ))}
             </div>
-          </section>
-          <button type="button" onClick={() => setView("catalog")}>View all movies</button>
-        </>
-      ) : <p>No movies are showing yet.</p>}
-    </section>
-  ) : (
-    <section>
-      <h1>Now Showing</h1>
-      <button type="button" onClick={() => setView("home")}>Back to home</button>
-      <label>Search movies <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-      <label htmlFor="movie-genre">Genre</label>
-      <select id="movie-genre" value={genre} onChange={(event) => setGenre(event.target.value)}>
-        <option value="">All genres</option>
-        {genres.map((value) => <option key={value}>{value}</option>)}
-      </select>
-      <label>Show date <input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
-      {matchingMovies.length > 0 ? (
+          </>
+        ))}
+      </section>
+    </>
+  );
+
+  return (
+    <section className="cinema-container catalog-page">
+      <h1>Now showing</h1>
+      <div className="catalog-filters">
+        <label>Search movies <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+        <label>Genre
+          <select value={genre} onChange={(event) => setGenre(event.target.value)}>
+            <option value="">All genres</option>
+            {genres.map((value) => <option key={value}>{value}</option>)}
+          </select>
+        </label>
+        <label>Show date <input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
+      </div>
+      {listingMessage}
+      {current?.movies && (matchingMovies.length ? (
         <div className="movie-grid">
           {matchingMovies.map((movie) => (
             <MovieCard key={movie.id} movie={movie} onOpenMovie={(id) => openMovie(id, date)} />
           ))}
         </div>
-      ) : (
-        <p>{movies.length ? "No movies match these filters." : "No movies are showing yet."}</p>
-      )}
+      ) : <p>{movies.length ? "No movies match these filters." : "No movies are showing yet."}</p>)}
     </section>
   );
 }

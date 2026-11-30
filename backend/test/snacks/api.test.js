@@ -42,7 +42,9 @@ test("customer snack pre-order API", {
   });
 
   await once(server, "listening");
-  const endpoint = "http://127.0.0.1:" + server.address().port + "/api/bookings/" + ids.booking + "/snacks";
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const endpoint = origin + "/api/bookings/" + ids.booking + "/snacks";
+  const menuEndpoint = origin + "/api/snacks";
   const token = jwt.sign({}, secret, { subject: ids.buyer });
   const otherToken = jwt.sign({}, secret, { subject: ids.other });
   const later = (minutes) => new Date(Date.now() + minutes * 60_000);
@@ -76,6 +78,30 @@ test("customer snack pre-order API", {
     });
     return { status: response.status, data: await response.json() };
   }
+
+  async function addToCart(snackId, authorization = token) {
+    const headers = authorization ? { Authorization: "Bearer " + authorization } : {};
+    const response = await fetch(menuEndpoint + "/" + snackId + "/cart", { method: "POST", headers });
+    return { status: response.status, data: await response.json() };
+  }
+
+  await t.test("lets guests browse available snacks without exposing inventory counts", async () => {
+    const response = await fetch(menuEndpoint);
+    assert.equal(response.status, 200);
+    const { catalog } = await response.json();
+    assert.ok(!catalog.some(({ id }) => id === ids.hidden));
+    const popcorn = catalog.find(({ id }) => id === ids.popcorn);
+    assert.equal(popcorn.price, "60.25");
+    assert.equal(popcorn.stockQuantity, undefined);
+
+    try {
+      await prisma.snack.update({ where: { id: ids.popcorn }, data: { stockQuantity: 0 } });
+      const soldOut = (await (await fetch(menuEndpoint)).json()).catalog;
+      assert.ok(!soldOut.some(({ id }) => id === ids.popcorn));
+    } finally {
+      await prisma.snack.update({ where: { id: ids.popcorn }, data: { stockQuantity: 3 } });
+    }
+  });
 
   await t.test("requires authentication and ownership to read or update the draft", async () => {
     assert.equal((await request({ authorization: null })).status, 401);
@@ -126,13 +152,33 @@ test("customer snack pre-order API", {
     assert.equal((await request({ items: [] })).data.estimatedTotal, "150.00");
   });
 
+  await t.test("adds menu items to the signed-in customer's hold without replacing existing items", async () => {
+    assert.equal((await addToCart(ids.popcorn, null)).status, 401);
+    const noHold = await addToCart(ids.popcorn, otherToken);
+    assert.equal(noHold.status, 409);
+    assert.equal(noHold.data.code, "NO_ACTIVE_BOOKING");
+    assert.equal((await addToCart(ids.hidden)).status, 409);
+
+    assert.equal((await addToCart(ids.soda)).status, 200);
+    const results = await Promise.all([addToCart(ids.popcorn), addToCart(ids.popcorn)]);
+    assert.deepEqual(results.map(({ status }) => status), [200, 200]);
+    assert.ok(results.every(({ data }) => data.bookingId === ids.booking));
+    assert.equal((await request()).data.snackSubtotal, "146.00");
+    assert.equal((await addToCart(ids.popcorn)).status, 200);
+    assert.equal((await addToCart(ids.popcorn)).status, 409);
+    assert.equal((await request()).data.snackSubtotal, "206.25");
+    assert.equal((await prisma.snack.findUniqueOrThrow({ where: { id: ids.popcorn } })).stockQuantity, 3);
+  });
+
   await t.test("rejects expired and confirmed bookings", async () => {
     await prisma.booking.update({ where: { id: ids.booking }, data: { holdExpiresAt: later(-1) } });
     assert.equal((await request({ items: [] })).status, 409);
+    assert.equal((await addToCart(ids.popcorn)).data.code, "NO_ACTIVE_BOOKING");
     await prisma.booking.update({
       where: { id: ids.booking }, data: { holdExpiresAt: later(10), status: "CONFIRMED" },
     });
     assert.equal((await request()).status, 409);
     assert.equal((await request({ items: [] })).status, 409);
+    assert.equal((await addToCart(ids.popcorn)).data.code, "NO_ACTIVE_BOOKING");
   });
 });

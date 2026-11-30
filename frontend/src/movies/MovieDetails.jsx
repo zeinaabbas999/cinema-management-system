@@ -45,7 +45,7 @@ export default function MovieDetails({ movieId, initialDate, onBack, onBookShowt
   const { movie, error } = result;
   if (!movie) {
     return (
-      <section>
+      <section className="cinema-container movie-detail-page">
         <button type="button" onClick={onBack}>Back to movies</button>
         <p role={error ? "alert" : "status"}>{error || "Loading movie…"}</p>
       </section>
@@ -53,7 +53,6 @@ export default function MovieDetails({ movieId, initialDate, onBack, onBookShowt
   }
 
   const poster = safeMediaUrl(movie.posterUrl);
-  const trailer = safeMediaUrl(movie.trailerUrl);
   const dates = new Map();
   for (const showtime of movie.showtimes) {
     const date = showtime.cinemaDate;
@@ -77,15 +76,17 @@ export default function MovieDetails({ movieId, initialDate, onBack, onBookShowt
   }
 
   return (
-    <section>
+    <section className="cinema-container movie-detail-page">
       <button type="button" onClick={onBack}>Back to movies</button>
-      <h1>{movie.title}</h1>
-      {poster && <img src={poster} alt="" width="190" />}
-      <p>{[movie.genre, movie.durationMin + " min", movie.language, movie.ageRating]
-        .filter(Boolean).join(" · ")}</p>
-      {movie.description && <p>{movie.description}</p>}
-      {trailer && <p><a href={trailer} target="_blank" rel="noreferrer">Watch trailer</a></p>}
-
+      <div className="movie-detail-intro">
+        {poster && <img src={poster} alt="" width="190" />}
+        <div>
+          <h1>{movie.title}</h1>
+          <p>{[movie.genre, movie.durationMin + " min", movie.language, movie.ageRating]
+            .filter(Boolean).join(" · ")}</p>
+          {movie.description && <p>{movie.description}</p>}
+        </div>
+      </div>
       <h2>Showtimes</h2>
       {showtimes.length === 0 ? (
         <p>No upcoming showtimes for this movie.</p>
