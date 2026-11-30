@@ -26,6 +26,7 @@ test(
 
     const adminId = randomUUID();
     const staffId = randomUUID();
+    const movieIds = [];
 
     let server;
     let baseUrl;
@@ -60,12 +61,11 @@ test(
       });
     }
 
-    async function createMovie(title = "Test Movie") {
+    async function createMovie(title, fields = {}) {
+      const id = randomUUID();
+      movieIds.push(id);
       return prisma.movie.create({
-        data: {
-          title,
-          durationMin: 120,
-        },
+        data: { id, title, durationMin: 120, ...fields },
       });
     }
 
@@ -76,7 +76,7 @@ test(
       }
 
       await prisma.movie.deleteMany({
-        where: { title: { startsWith: "Test Movie" } },
+        where: { id: { in: movieIds } },
       });
 
       await prisma.user.deleteMany({
@@ -137,6 +137,7 @@ test(
       assert.equal(response.status, 201);
 
       const data = await response.json();
+      movieIds.push(data.movie.id);
       assert.equal(data.movie.title, "Test Movie Create");
       assert.equal(data.movie.durationMin, 120);
       assert.equal(data.movie.genre, "Action");
@@ -203,12 +204,9 @@ test(
     });
 
     await t.test("restores an archived movie", async () => {
-      const movie = await prisma.movie.create({
-        data: {
-          title: "Test Movie Restore",
-          durationMin: 100,
-          status: "ARCHIVED",
-        },
+      const movie = await createMovie("Test Movie Restore", {
+        durationMin: 100,
+        status: "ARCHIVED",
       });
 
       const response = await adminRequest(`/${movie.id}/restore`, {
