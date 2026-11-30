@@ -1,3 +1,9 @@
+
+const multer = require("multer");
+const path = require("path");
+const fs = require("fs");
+const { randomUUID } = require("crypto");
+
 const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
@@ -25,6 +31,67 @@ function requireAdmin(req, res, next) {
 }
 
 adminMovies.use(requireAuth, requireAdmin);
+
+// Configure movie poster uploads.
+const uploadStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const uploadDir = path.join(__dirname, "uploads", "movie-posters");
+
+    fs.mkdir(uploadDir, { recursive: true }, (error) => {
+      cb(error, uploadDir);
+    });
+  },
+  filename: (req, file, cb) => {
+    const extensions = {
+      "image/jpeg": ".jpg",
+      "image/png": ".png",
+      "image/webp": ".webp",
+      "image/gif": ".gif",
+    };
+
+    cb(null, randomUUID() + extensions[file.mimetype]);
+  },
+});
+
+const uploadPoster = multer({
+  storage: uploadStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "image/gif",
+    ];
+
+    if (!allowedTypes.includes(file.mimetype)) {
+      return cb(
+        new Error("Only JPG, PNG, WEBP, and GIF images are allowed.")
+      );
+    }
+
+    cb(null, true);
+  },
+});
+
+// Upload a movie poster.
+adminMovies.post("/upload-poster", (req, res) => {
+  uploadPoster.single("poster")(req, res, (error) => {
+    if (error) {
+      return res.status(400).json({ message: error.message });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({
+        message: "Please select a poster image.",
+      });
+    }
+
+    return res.status(201).json({
+      posterUrl: `/uploads/movie-posters/${req.file.filename}`,
+    });
+  });
+});
 
 // Validate optional movie fields.
 function validateOptionalFields(body) {

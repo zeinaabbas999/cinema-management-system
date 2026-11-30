@@ -1,5 +1,7 @@
+
 const express = require("express");
 const cors = require("cors");
+const path = require("path");
 require("dotenv").config();
 const prisma = require("./db");
 const { snacks, snackMenu } = require("./snackPreorders");
@@ -7,12 +9,14 @@ const { hashPassword, verifyPassword } = require("./password");
 const jwt = require("jsonwebtoken");
 const { getJwtSecret, requireAuth } = require("./auth");
 const { matchWaitlistForShowtime } = require("./waitlistMatching");
+
 const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Middleware
 app.use(cors());
 app.use(express.json());
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 // Test route
 app.get("/api/health", (req, res) => {
@@ -147,7 +151,6 @@ app.use("/api/account", require("./customerAccount"));
 app.get("/api/auth/me", requireAuth, (req, res) => {
   return res.json({ user: req.user });
 });
-
 
 const CANCELLATION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -289,9 +292,9 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
       });
 
       const waitlistResult =
-      releasedAllocations.count > 0
-        ? await matchWaitlistForShowtime(tx, booking.showtimeId)
-        : { matchedCount: 0, offers: [] };
+        releasedAllocations.count > 0
+          ? await matchWaitlistForShowtime(tx, booking.showtimeId)
+          : { matchedCount: 0, offers: [] };
 
       await tx.payment.updateMany({
         where: { bookingId: booking.id, status: "SUCCESS" },
