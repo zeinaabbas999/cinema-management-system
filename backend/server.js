@@ -328,6 +328,7 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
 
 app.use("/api/movies", require("./movies"));
 app.use("/api/bookings", require("./bookings"));
+app.use("/api/waitlist", require("./waitlist"));
 app.use("/api/admin/movies", require("./adminMovies"));
 app.use("/api/bookings/:bookingId/snacks", require("./snackPreorders"));
 app.use("/api/bookings/:bookingId/checkout", require("./checkout"));
