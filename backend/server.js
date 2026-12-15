@@ -377,6 +377,26 @@ app.use("/api/admin/showtimes", require("./adminShowtimes"));
 app.use("/api/admin/bookings", require("./adminBookings"));
 app.use("/api/admin/users", require("./adminUsers"));
 
+// Serve the React frontend in production.
+const frontendDistPath = path.join(__dirname, "..", "frontend", "dist");
+
+app.use(express.static(frontendDistPath));
+
+// Send the React app for frontend routes.
+app.use((req, res, next) => {
+  if (
+    req.method !== "GET" ||
+    req.path.startsWith("/api/") ||
+    req.path.startsWith("/uploads/")
+  ) {
+    return next();
+  }
+
+  res.sendFile(path.join(frontendDistPath, "index.html"), (error) => {
+    if (error) next(error);
+  });
+});
+
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Server running at http://localhost:${PORT}`);
