@@ -65,3 +65,30 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build
+
+      - name: Prepare deployment package
+        run: |
+          npm prune --omit=dev --prefix backend
+
+          mkdir -p deployment/backend deployment/frontend
+          cp -a backend/. deployment/backend/
+          cp -a frontend/dist deployment/frontend/dist
+
+          test -f deployment/backend/server.js
+          test -f deployment/backend/package.json
+          test -d deployment/backend/generated/prisma
+          test -f deployment/frontend/dist/index.html
+          test ! -f deployment/backend/.env
+
+          cd deployment
+          zip -qr ../cinema-management-system.zip backend frontend
+
+          cd ..
+          unzip -t cinema-management-system.zip
+
+      - name: Upload deployment package
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinema-management-system-deployment
+          path: cinema-management-system.zip
+          if-no-files-found: error
