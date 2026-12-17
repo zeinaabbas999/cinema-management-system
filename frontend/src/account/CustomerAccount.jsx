@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import BookingCancelButton from "../BookingCancelButton";
+import StatusBadge from "../components/StatusBadge";
 
 const showtimeFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo",
@@ -178,14 +179,16 @@ function MyBookings({ token }) {
               {data.bookings.map((booking) => (
                 <li key={booking.id}>
                   <article>
-                    <h3>{booking.showtime.movie.title}</h3>
+                    <header className="booking-card-heading">
+                      <h3>{booking.showtime.movie.title}</h3>
+                      <StatusBadge status={booking.status} />
+                    </header>
                     <dl className="customer-details">
                       <dt>Booking reference</dt><dd>{booking.id}</dd>
                       <dt>Showtime (Cairo time)</dt>
                       <dd>{showtimeFormat.format(new Date(booking.showtime.startTime))}</dd>
                       <dt>Hall</dt><dd>{booking.showtime.hall.name}</dd>
                       <dt>Seats</dt><dd>{booking.bookingSeats.map(({ seat }) => seat.rowLabel + seat.seatNumber).join(", ") || "No seats listed"}</dd>
-                      <dt>Status</dt><dd>{booking.status}</dd>
                       <dt>Total</dt><dd>{money.format(Number(booking.totalAmount))}</dd>
                     </dl>
                     {["PENDING", "CONFIRMED"].includes(booking.status) && booking.showtime.status === "SCHEDULED" && (

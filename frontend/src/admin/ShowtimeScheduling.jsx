@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import TableRegion from "../components/TableRegion";
+import StatusBadge from "../components/StatusBadge";
 
 const API_URL = "/api/admin/showtimes";
 
@@ -21,6 +23,7 @@ export default function ShowtimeScheduling({ token }) {
   const [halls, setHalls] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
+  const editorInput = useRef(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -134,6 +137,7 @@ export default function ShowtimeScheduling({ token }) {
   }
 
   function handleEdit(showtime) {
+    editorInput.current?.focus();
     setEditingId(showtime.id);
 
     setForm({
@@ -153,9 +157,10 @@ export default function ShowtimeScheduling({ token }) {
   }
 
   return (
-    <main>
-      <h1>Showtime Scheduling</h1>
-      <p>Create and manage movie showtimes and assign them to halls.</p>
+    <section>
+      <header className="admin-page-heading">
+        <div><h1>Showtime Scheduling</h1><p>Schedule movies by hall and time.</p></div>
+      </header>
 
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
@@ -163,74 +168,81 @@ export default function ShowtimeScheduling({ token }) {
       <section>
         <h2>{editingId ? "Edit Showtime" : "Create New Showtime"}</h2>
 
-        <form onSubmit={handleSubmit}>
-          <label htmlFor="movieId">Movie *</label>
-          <select
-            id="movieId"
-            name="movieId"
-            value={form.movieId}
-            onChange={handleChange}
-            required
-          >
-            <option value="">Select a movie</option>
-            {movies.map((movie) => (
-              <option key={movie.id} value={movie.id}>
-                {movie.title} ({movie.durationMin} min)
-              </option>
-            ))}
-          </select>
-
-          <label htmlFor="hallId">Hall *</label>
-          <select
-            id="hallId"
-            name="hallId"
-            value={form.hallId}
-            onChange={handleChange}
-            required
-          >
-            <option value="">Select a hall</option>
-            {halls.map((hall) => (
-              <option key={hall.id} value={hall.id}>
-                {hall.name}
-              </option>
-            ))}
-          </select>
-
-          <label htmlFor="startTime">Start Time *</label>
-          <input
-            id="startTime"
-            name="startTime"
-            type="datetime-local"
-            value={form.startTime}
-            onChange={handleChange}
-            required
-          />
-
-          <label htmlFor="basePrice">Ticket Price *</label>
-          <input
-            id="basePrice"
-            name="basePrice"
-            type="number"
-            min="0.01"
-            step="0.01"
-            value={form.basePrice}
-            onChange={handleChange}
-            required
-          />
-
-          <button type="submit" disabled={saving}>
-            {saving
-              ? "Saving..."
-              : editingId
-                ? "Save Changes"
-                : "Create Showtime"}
-          </button>
-
-          {editingId && (
-            <button type="button" onClick={resetForm} disabled={saving}>
-              Cancel Edit
+        <form className="admin-editor-grid" onSubmit={handleSubmit}>
+          <div className="admin-editor-field">
+            <label htmlFor="movieId">Movie *</label>
+            <select
+              id="movieId"
+              ref={editorInput}
+              name="movieId"
+              value={form.movieId}
+              onChange={handleChange}
+              required
+            >
+              <option value="">Select a movie</option>
+              {movies.map((movie) => (
+                <option key={movie.id} value={movie.id}>
+                  {movie.title} ({movie.durationMin} min)
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="admin-editor-field">
+            <label htmlFor="hallId">Hall *</label>
+            <select
+              id="hallId"
+              name="hallId"
+              value={form.hallId}
+              onChange={handleChange}
+              required
+            >
+              <option value="">Select a hall</option>
+              {halls.map((hall) => (
+                <option key={hall.id} value={hall.id}>
+                  {hall.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="admin-editor-field">
+            <label htmlFor="startTime">Start Time *</label>
+            <input
+              id="startTime"
+              name="startTime"
+              type="datetime-local"
+              value={form.startTime}
+              onChange={handleChange}
+              required
+            />
+          </div>
+          <div className="admin-editor-field">
+            <label htmlFor="basePrice">Ticket Price *</label>
+            <input
+              id="basePrice"
+              name="basePrice"
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={form.basePrice}
+              onChange={handleChange}
+              required
+            />
+          </div>
+          <div className="admin-editor-actions">
+            <button type="submit" disabled={saving}>
+              {saving
+                ? "Saving..."
+                : editingId
+                  ? "Save Changes"
+                  : "Create Showtime"}
             </button>
-          )}
+
+            {editingId && (
+              <button type="button" onClick={resetForm} disabled={saving}>
+                Cancel Edit
+              </button>
+            )}
+          </div>
         </form>
       </section>
 
@@ -240,7 +252,7 @@ export default function ShowtimeScheduling({ token }) {
         {showtimes.length === 0 ? (
           <p>No showtimes found. Create your first showtime above.</p>
         ) : (
-          <table>
+          <TableRegion label="Scheduled showtimes"><table>
             <thead>
               <tr>
                 <th>Movie</th>
@@ -260,8 +272,8 @@ export default function ShowtimeScheduling({ token }) {
                   <td>{showtime.hall.name}</td>
                   <td>{new Date(showtime.startTime).toLocaleString()}</td>
                   <td>{new Date(showtime.endTime).toLocaleString()}</td>
-                  <td>{Number(showtime.basePrice).toFixed(2)}</td>
-                  <td>{showtime.status}</td>
+                  <td className="table-amount">{Number(showtime.basePrice).toFixed(2)}</td>
+                  <td><StatusBadge status={showtime.status} /></td>
                   <td>
                     {showtime.status === "SCHEDULED" && (
                       <button
@@ -275,9 +287,9 @@ export default function ShowtimeScheduling({ token }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></TableRegion>
         )}
       </section>
-    </main>
+    </section>
   );
 }

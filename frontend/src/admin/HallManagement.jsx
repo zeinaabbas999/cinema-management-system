@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import StatusBadge from "../components/StatusBadge";
 
 const API_URL = "/api/admin/halls";
 
@@ -21,11 +22,25 @@ export default function HallManagement({ token }) {
   const [seatForm, setSeatForm] = useState(EMPTY_SEAT_FORM);
   const [bulkForm, setBulkForm] = useState(EMPTY_BULK_FORM);
   const [selectedHallId, setSelectedHallId] = useState(null);
+  const [hallView, setHallView] = useState("layout");
+  const [showHallForm, setShowHallForm] = useState(false);
+  const [seatEditor, setSeatEditor] = useState(null);
+  const [rowFilter, setRowFilter] = useState("");
   const [editingSeatId, setEditingSeatId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const hallInput = useRef(null);
+  const seatInput = useRef(null);
+
+  useEffect(() => {
+    if (showHallForm) hallInput.current?.focus();
+  }, [showHallForm, editingHallId]);
+
+  useEffect(() => {
+    if (seatEditor) seatInput.current?.focus();
+  }, [seatEditor, editingSeatId]);
 
   const apiRequest = useCallback(async (url, options = {}) => {
     const response = await fetch(url, {
@@ -94,15 +109,16 @@ export default function HallManagement({ token }) {
         });
         setMessage("Hall updated successfully.");
       } else {
-        await apiRequest(API_URL, {
+        const { hall } = await apiRequest(API_URL, {
           method: "POST",
           body: JSON.stringify({ name: hallName.trim() }),
         });
+        setSelectedHallId(hall.id);
+        openHallView("layout");
         setMessage("Hall created successfully.");
       }
 
-      setHallName("");
-      setEditingHallId(null);
+      closeHallForm();
       await loadHalls();
     } catch (err) {
       setError(err.message);
@@ -114,12 +130,35 @@ export default function HallManagement({ token }) {
   function handleEditHall(hall) {
     setEditingHallId(hall.id);
     setHallName(hall.name);
+    setShowHallForm(true);
+    setError("");
+    setMessage("");
+  }
+
+  function closeHallForm() {
+    setShowHallForm(false);
+    setEditingHallId(null);
+    setHallName("");
+  }
+
+  function openHallView(view) {
+    setHallView(view);
+    resetSeatForm();
+    setBulkForm(EMPTY_BULK_FORM);
+    setRowFilter("");
+    closeHallForm();
+  }
+
+  function chooseHall(hallId) {
+    setSelectedHallId(hallId);
+    openHallView("layout");
     setError("");
     setMessage("");
   }
 
   async function handleHallStatus(hall) {
     try {
+      setSaving(true);
       setError("");
       setMessage("");
 
@@ -132,18 +171,20 @@ export default function HallManagement({ token }) {
       await loadHalls();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setSaving(false);
     }
   }
 
   function resetSeatForm() {
     setSeatForm(EMPTY_SEAT_FORM);
-    setSelectedHallId(null);
     setEditingSeatId(null);
+    setSeatEditor(null);
   }
 
-  function handleEditSeat(hall, seat) {
-    setSelectedHallId(hall.id);
+  function handleEditSeat(seat) {
     setEditingSeatId(seat.id);
+    setSeatEditor("single");
     setSeatForm({
       rowLabel: seat.rowLabel,
       seatNumber: String(seat.seatNumber),
@@ -153,20 +194,14 @@ export default function HallManagement({ token }) {
     setMessage("");
   }
 
-  function handleSeatFormChange(hallId, field, value) {
-    if (selectedHallId !== hallId) {
-      setEditingSeatId(null);
-      setSeatForm(EMPTY_SEAT_FORM);
-    }
-
-    setSelectedHallId(hallId);
+  function handleSeatFormChange(field, value) {
     setSeatForm((current) => ({
       ...current,
       [field]: value,
     }));
   }
 
-  async function handleSeatSubmit(event) {
+  async function handleSeatSubmit(event, hallId) {
     event.preventDefault();
     setError("");
     setMessage("");
@@ -191,7 +226,7 @@ export default function HallManagement({ token }) {
 
       if (editingSeatId) {
         await apiRequest(
-          `${API_URL}/${selectedHallId}/seats/${editingSeatId}`,
+          `${API_URL}/${hallId}/seats/${editingSeatId}`,
           {
             method: "PATCH",
             body: JSON.stringify(seatData),
@@ -199,7 +234,7 @@ export default function HallManagement({ token }) {
         );
         setMessage("Seat updated successfully.");
       } else {
-        await apiRequest(`${API_URL}/${selectedHallId}/seats`, {
+        await apiRequest(`${API_URL}/${hallId}/seats`, {
           method: "POST",
           body: JSON.stringify(seatData),
         });
@@ -207,6 +242,7 @@ export default function HallManagement({ token }) {
       }
 
       resetSeatForm();
+      setRowFilter("");
       await loadHalls();
     } catch (err) {
       setError(err.message);
@@ -248,6 +284,8 @@ export default function HallManagement({ token }) {
       });
 
       setMessage(data.message);
+      setSeatEditor(null);
+      setRowFilter("");
       await loadHalls();
     } catch (err) {
       setError(err.message);
@@ -275,9 +313,8 @@ export default function HallManagement({ token }) {
       setMessage(data.message);
       await loadHalls();
 
-      if (selectedHallId === hall.id) {
-        resetSeatForm();
-      }
+      resetSeatForm();
+      setRowFilter("");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -287,6 +324,7 @@ export default function HallManagement({ token }) {
 
   async function handleSeatStatus(hall, seat) {
     try {
+      setSaving(true);
       setError("");
       setMessage("");
 
@@ -299,309 +337,238 @@ export default function HallManagement({ token }) {
       await loadHalls();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setSaving(false);
     }
   }
 
-  if (loading) {
-    return <p>Loading hall management...</p>;
+  const hall = halls.find(({ id }) => id === selectedHallId) ?? halls[0];
+  const rows = new Map();
+  for (const seat of hall?.seats ?? []) {
+    if (!rows.has(seat.rowLabel)) rows.set(seat.rowLabel, []);
+    rows.get(seat.rowLabel).push(seat);
   }
+  const visibleSeats = rowFilter ? rows.get(rowFilter) ?? [] : hall?.seats ?? [];
+  const activeSeats = hall?.seats.filter((seat) => seat.isActive).length ?? 0;
+
+  const hallForm = showHallForm && (
+    <form onSubmit={handleHallSubmit}>
+      <label htmlFor="hallName">{editingHallId ? "New hall name" : "Hall name"}</label>
+      <input id="hallName" ref={hallInput} value={hallName} onChange={(event) => setHallName(event.target.value)} required />
+      <button type="submit" disabled={saving}>
+        {saving ? "Saving…" : editingHallId ? "Save name" : "Create hall"}
+      </button>
+      <button type="button" onClick={closeHallForm} disabled={saving}>Cancel</button>
+    </form>
+  );
 
   return (
-    <main>
-      <h1>Hall Management</h1>
-      <p>Create halls and manage their seats and seating layouts.</p>
+    <section className="hall-management">
+      <header className="admin-page-heading">
+        <div>
+          <h1>Hall Management</h1>
+          <p>Manage cinema halls and their seating.</p>
+        </div>
+        <button type="button" className="admin-primary" disabled={saving || loading || (showHallForm && !editingHallId)}
+          onClick={() => { closeHallForm(); setShowHallForm(true); }}>
+          Create hall
+        </button>
+      </header>
 
-      {error && <p role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
+      {loading && <p role="status">Loading halls…</p>}
+      {error && <p className="admin-feedback" role="alert">{error}</p>}
+      {message && <p className="admin-feedback" role="status">{message}</p>}
+      {showHallForm && !editingHallId && hallForm}
 
-      <section>
-        <h2>{editingHallId ? "Edit Hall" : "Create New Hall"}</h2>
-
-        <form onSubmit={handleHallSubmit}>
-          <label htmlFor="hallName">Hall Name *</label>
-          <input
-            id="hallName"
-            value={hallName}
-            onChange={(event) => setHallName(event.target.value)}
-            required
-          />
-
-          <button type="submit" disabled={saving}>
-            {saving
-              ? "Saving..."
-              : editingHallId
-                ? "Save Changes"
-                : "Create Hall"}
-          </button>
-
-          {editingHallId && (
-            <button
-              type="button"
-              onClick={() => {
-                setHallName("");
-                setEditingHallId(null);
-              }}
-              disabled={saving}
-            >
-              Cancel
-            </button>
-          )}
-        </form>
-      </section>
-
-      <section>
-        <h2>All Halls ({halls.length})</h2>
-
-        {halls.length === 0 ? (
-          <p>No halls found. Create your first hall above.</p>
-        ) : (
-          halls.map((hall) => {
-            const rows = hall.seats.reduce((groups, seat) => {
-              if (!groups[seat.rowLabel]) {
-                groups[seat.rowLabel] = [];
-              }
-
-              groups[seat.rowLabel].push(seat);
-              return groups;
-            }, {});
-
-            return (
-              <section key={hall.id}>
-                <h3>{hall.name}</h3>
-
-                <p>Status: {hall.isActive ? "Active" : "Inactive"}</p>
-                <p>Total seats: {hall.seats.length}</p>
-
-                <button
-                  type="button"
-                  onClick={() => handleEditHall(hall)}
-                  disabled={saving}
-                >
-                  Rename Hall
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleHallStatus(hall)}
-                  disabled={saving}
-                >
-                  {hall.isActive ? "Deactivate Hall" : "Activate Hall"}
-                </button>
-
-                <h4>Seating Layout</h4>
-
-                <button
-                  type="button"
-                  onClick={() => handleResetHallSeats(hall)}
-                  disabled={saving || hall.seats.length === 0}
-                >
-                  {saving ? "Resetting..." : "Reset Seats"}
-                </button>
-
-                {hall.seats.length === 0 ? (
-                  <p>No seats in this hall yet.</p>
-                ) : (
-                  Object.keys(rows)
-                    .sort()
-                    .map((rowLabel) => (
-                      <div key={rowLabel}>
-                        <strong>Row {rowLabel}: </strong>
-                        {rows[rowLabel]
-                          .sort((a, b) => a.seatNumber - b.seatNumber)
-                          .map((seat) => (
-                            <span key={seat.id}>
-                              [{seat.seatNumber}
-                              {seat.isActive ? "" : " (Inactive)"}]{" "}
-                            </span>
-                          ))}
-                      </div>
-                    ))
-                )}
-
-                <h4>Bulk Add Seats</h4>
-
-                <form
-                  onSubmit={(event) => handleBulkSeatSubmit(event, hall.id)}
-                >
-                  <label htmlFor={`bulk-rows-${hall.id}`}>
-                    Number of Rows *
-                  </label>
-                  <input
-                    id={`bulk-rows-${hall.id}`}
-                    type="number"
-                    min="1"
-                    max="26"
-                    value={bulkForm.rows}
-                    onChange={(event) =>
-                      setBulkForm((current) => ({
-                        ...current,
-                        rows: event.target.value,
-                      }))
-                    }
-                    required
-                  />
-
-                  <label htmlFor={`bulk-seats-${hall.id}`}>
-                    Seats Per Row *
-                  </label>
-                  <input
-                    id={`bulk-seats-${hall.id}`}
-                    type="number"
-                    min="1"
-                    max="100"
-                    value={bulkForm.seatsPerRow}
-                    onChange={(event) =>
-                      setBulkForm((current) => ({
-                        ...current,
-                        seatsPerRow: event.target.value,
-                      }))
-                    }
-                    required
-                  />
-
-                  <label htmlFor={`bulk-type-${hall.id}`}>Seat Type</label>
-                  <select
-                    id={`bulk-type-${hall.id}`}
-                    value={bulkForm.type}
-                    onChange={(event) =>
-                      setBulkForm((current) => ({
-                        ...current,
-                        type: event.target.value,
-                      }))
-                    }
-                  >
-                    <option value="STANDARD">Standard</option>
-                    <option value="PREMIUM">Premium</option>
-                    <option value="ACCESSIBLE">Accessible</option>
-                  </select>
-
-                  <button type="submit" disabled={saving}>
-                    {saving ? "Generating..." : "Generate Seats"}
+      {!loading && !hall && <p>No halls found.</p>}
+      {hall && (
+        <div className="hall-workspace">
+          <nav className="hall-picker" aria-label="Cinema halls">
+            <h2>Halls</h2>
+            <ul>
+              {halls.map((item) => (
+                <li key={item.id}>
+                  <button type="button" className="hall-picker-button" aria-pressed={item.id === hall.id}
+                    disabled={saving} onClick={() => { if (item.id !== hall.id) chooseHall(item.id); }}>
+                    <strong>{item.name}</strong>
+                    <small>{item.seats.length} seats{!item.isActive && " · Inactive"}</small>
                   </button>
-                </form>
+                </li>
+              ))}
+            </ul>
+          </nav>
 
-                <h4>Manage Seats</h4>
+          <section className="hall-panel" aria-labelledby="hall-heading">
+            <header className="hall-heading">
+              <h2 id="hall-heading">{hall.name}</h2>
+              <p className="hall-heading-meta"><StatusBadge status={hall.isActive ? "Active" : "Inactive"} />
+                <span>{activeSeats} of {hall.seats.length} seats active</span>
+              </p>
+            </header>
+            <nav className="hall-views" aria-label={hall.name + " views"}>
+              {[["layout", "Layout"], ["seats", "Seats"], ["settings", "Settings"]].map(([view, label]) => (
+                <button key={view} type="button" aria-pressed={hallView === view} disabled={saving}
+                  onClick={() => { if (hallView !== view) openHallView(view); }}>{label}</button>
+              ))}
+            </nav>
 
-                {hall.seats.length > 0 && (
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Row</th>
-                        <th>Number</th>
-                        <th>Type</th>
-                        <th>Status</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {hall.seats.map((seat) => (
-                        <tr key={seat.id}>
-                          <td>{seat.rowLabel}</td>
-                          <td>{seat.seatNumber}</td>
-                          <td>{seat.type}</td>
-                          <td>{seat.isActive ? "Active" : "Inactive"}</td>
-                          <td>
-                            <button
-                              type="button"
-                              onClick={() => handleEditSeat(hall, seat)}
-                              disabled={saving}
-                            >
-                              Edit
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleSeatStatus(hall, seat)}
-                              disabled={saving}
-                            >
-                              {seat.isActive ? "Deactivate" : "Activate"}
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+            {hallView === "layout" && (
+              <section className="hall-view">
+                <div className="admin-panel-heading">
+                  <h3>Seating layout</h3>
+                  <button type="button" onClick={() => openHallView("seats")}>Manage seats</button>
+                </div>
+                {rows.size === 0 ? <p>No seats in this hall yet.</p> : (
+                  <div className="seat-map hall-seat-map">
+                    <p className="seat-screen">Screen</p>
+                    <div className="hall-layout-scroll" role="region" tabIndex={0} aria-label="Hall seating layout">
+                      <table aria-label={hall.name + " seats by row"}><tbody>
+                        {Array.from(rows, ([rowLabel, seats]) => (
+                          <tr key={rowLabel}>
+                            <th scope="row">{rowLabel}</th>
+                            {seats.map((seat) => (
+                              <td key={seat.id}>
+                                <span className="seat-chair" data-state={seat.isActive ? "available" : "unavailable"}
+                                  title={seat.type + (seat.isActive ? "" : " · Inactive")}>
+                                  {seat.seatNumber}{!seat.isActive && " ×"}
+                                </span>
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody></table>
+                    </div>
+                    <p className="hall-layout-key">× Inactive seat</p>
+                  </div>
                 )}
-
-                <h4>
-                  {editingSeatId && selectedHallId === hall.id
-                    ? "Edit Seat"
-                    : "Add Seat"}
-                </h4>
-
-                <form onSubmit={handleSeatSubmit}>
-                  <label htmlFor={`row-${hall.id}`}>Row Label *</label>
-                  <input
-                    id={`row-${hall.id}`}
-                    value={selectedHallId === hall.id ? seatForm.rowLabel : ""}
-                    onChange={(event) =>
-                      handleSeatFormChange(
-                        hall.id,
-                        "rowLabel",
-                        event.target.value,
-                      )
-                    }
-                    required
-                  />
-
-                  <label htmlFor={`number-${hall.id}`}>Seat Number *</label>
-                  <input
-                    id={`number-${hall.id}`}
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={
-                      selectedHallId === hall.id ? seatForm.seatNumber : ""
-                    }
-                    onChange={(event) =>
-                      handleSeatFormChange(
-                        hall.id,
-                        "seatNumber",
-                        event.target.value,
-                      )
-                    }
-                    required
-                  />
-
-                  <label htmlFor={`type-${hall.id}`}>Seat Type</label>
-                  <select
-                    id={`type-${hall.id}`}
-                    value={
-                      selectedHallId === hall.id ? seatForm.type : "STANDARD"
-                    }
-                    onChange={(event) =>
-                      handleSeatFormChange(hall.id, "type", event.target.value)
-                    }
-                  >
-                    <option value="STANDARD">Standard</option>
-                    <option value="PREMIUM">Premium</option>
-                    <option value="ACCESSIBLE">Accessible</option>
-                  </select>
-
-                  <button type="submit" disabled={saving}>
-                    {saving
-                      ? "Saving..."
-                      : editingSeatId && selectedHallId === hall.id
-                        ? "Save Seat Changes"
-                        : "Add Seat"}
-                  </button>
-
-                  {editingSeatId && selectedHallId === hall.id && (
-                    <button
-                      type="button"
-                      onClick={resetSeatForm}
-                      disabled={saving}
-                    >
-                      Cancel Edit
-                    </button>
-                  )}
-                </form>
               </section>
-            );
-          })
-        )}
-      </section>
-    </main>
+            )}
+
+            {hallView === "seats" && (
+              <section className="hall-view">
+                <div className="admin-panel-heading">
+                  <h3>Manage seats</h3>
+                  <div className="admin-actions">
+                    <button type="button" className="admin-primary" disabled={saving}
+                      onClick={() => { resetSeatForm(); setSeatEditor("single"); }}>Add seat</button>
+                    <button type="button" disabled={saving}
+                      onClick={() => { resetSeatForm(); setSeatEditor("bulk"); }}>Add seats in bulk</button>
+                  </div>
+                </div>
+
+                {seatEditor === "single" && (
+                  <section className="hall-seat-editor" aria-label={editingSeatId ? "Edit seat" : "Add seat"}>
+                    <h4>{editingSeatId ? "Edit seat" : "Add seat"}</h4>
+                    <form onSubmit={(event) => handleSeatSubmit(event, hall.id)}>
+                      <label htmlFor="hall-seat-row">Row label</label>
+                      <input id="hall-seat-row" ref={seatInput} value={seatForm.rowLabel}
+                        onChange={(event) => handleSeatFormChange("rowLabel", event.target.value)} required />
+                      <label htmlFor="hall-seat-number">Seat number</label>
+                      <input id="hall-seat-number" type="number" min="1" step="1" value={seatForm.seatNumber}
+                        onChange={(event) => handleSeatFormChange("seatNumber", event.target.value)} required />
+                      <label htmlFor="hall-seat-type">Seat type</label>
+                      <select id="hall-seat-type" value={seatForm.type}
+                        onChange={(event) => handleSeatFormChange("type", event.target.value)}>
+                        <option value="STANDARD">Standard</option>
+                        <option value="PREMIUM">Premium</option>
+                        <option value="ACCESSIBLE">Accessible</option>
+                      </select>
+                      <button type="submit" disabled={saving}>
+                        {saving ? "Saving…" : editingSeatId ? "Save seat" : "Add seat"}
+                      </button>
+                      <button type="button" disabled={saving} onClick={resetSeatForm}>Cancel</button>
+                    </form>
+                  </section>
+                )}
+
+                {seatEditor === "bulk" && (
+                  <section className="hall-seat-editor" aria-label="Add seats in bulk">
+                    <h4>Add seats in bulk</h4>
+                    <form onSubmit={(event) => handleBulkSeatSubmit(event, hall.id)}>
+                      <label htmlFor="hall-bulk-rows">Number of rows</label>
+                      <input id="hall-bulk-rows" ref={seatInput} type="number" min="1" max="26" value={bulkForm.rows}
+                        onChange={(event) => setBulkForm((current) => ({ ...current, rows: event.target.value }))} required />
+                      <label htmlFor="hall-bulk-count">Seats per row</label>
+                      <input id="hall-bulk-count" type="number" min="1" max="100" value={bulkForm.seatsPerRow}
+                        onChange={(event) => setBulkForm((current) => ({ ...current, seatsPerRow: event.target.value }))} required />
+                      <label htmlFor="hall-bulk-type">Seat type</label>
+                      <select id="hall-bulk-type" value={bulkForm.type}
+                        onChange={(event) => setBulkForm((current) => ({ ...current, type: event.target.value }))}>
+                        <option value="STANDARD">Standard</option>
+                        <option value="PREMIUM">Premium</option>
+                        <option value="ACCESSIBLE">Accessible</option>
+                      </select>
+                      <button type="submit" disabled={saving}>{saving ? "Adding…" : "Generate seats"}</button>
+                      <button type="button" disabled={saving} onClick={resetSeatForm}>Cancel</button>
+                    </form>
+                  </section>
+                )}
+
+                {rows.size === 0 ? <p>No seats in this hall yet.</p> : (
+                  <>
+                    <div className="hall-row-filter">
+                      <label htmlFor="hall-row-filter">Row</label>
+                      <select id="hall-row-filter" value={rowFilter} onChange={(event) => setRowFilter(event.target.value)}>
+                        <option value="">All rows</option>
+                        {Array.from(rows.keys(), (row) => <option key={row} value={row}>Row {row}</option>)}
+                      </select>
+                      <span>{visibleSeats.length} seats</span>
+                    </div>
+                    <div className="hall-seat-inventory" role="region" tabIndex={0} aria-label="Seat inventory">
+                      <table aria-label={hall.name + " seat inventory"}>
+                        <thead><tr><th>Seat</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead>
+                        <tbody>
+                          {visibleSeats.map((seat) => (
+                            <tr key={seat.id}>
+                              <th scope="row">{seat.rowLabel}{seat.seatNumber}</th>
+                              <td>{seat.type.charAt(0) + seat.type.slice(1).toLowerCase()}</td>
+                              <td><StatusBadge status={seat.isActive ? "Active" : "Inactive"} /></td>
+                              <td>
+                                <div className="admin-row-actions">
+                                  <button type="button" onClick={() => handleEditSeat(seat)} disabled={saving}
+                                    aria-label={`Edit seat ${seat.rowLabel}${seat.seatNumber}`}>Edit</button>
+                                  <button type="button" onClick={() => handleSeatStatus(hall, seat)} disabled={saving}
+                                    aria-label={`${seat.isActive ? "Deactivate" : "Activate"} seat ${seat.rowLabel}${seat.seatNumber}`}>
+                                    {seat.isActive ? "Deactivate" : "Activate"}
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
+
+            {hallView === "settings" && (
+              <section className="hall-view">
+                <h3>Hall settings</h3>
+                <div className="hall-setting">
+                  <div><h4>Hall name</h4><p>{hall.name}</p></div>
+                  <button type="button" onClick={() => handleEditHall(hall)} disabled={saving || Boolean(editingHallId)}>
+                    Rename hall
+                  </button>
+                </div>
+                {editingHallId && hallForm}
+                <div className="hall-setting">
+                  <div><h4>Availability</h4><p>{hall.isActive ? "Active" : "Inactive"}</p></div>
+                  <button type="button" onClick={() => handleHallStatus(hall)} disabled={saving}>
+                    {hall.isActive ? "Deactivate hall" : "Activate hall"}
+                  </button>
+                </div>
+                <div className="hall-setting">
+                  <div><h4>Seating reset</h4><p>Permanently removes every seat in this hall.</p></div>
+                  <button type="button" className="admin-danger" onClick={() => handleResetHallSeats(hall)}
+                    disabled={saving || hall.seats.length === 0}>Reset seats</button>
+                </div>
+              </section>
+            )}
+          </section>
+        </div>
+      )}
+    </section>
   );
 }

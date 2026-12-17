@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import TableRegion from "../components/TableRegion";
+import StatusBadge from "../components/StatusBadge";
 
 const money = new Intl.NumberFormat("en-EG", { style: "currency", currency: "EGP" });
 const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
@@ -47,14 +49,16 @@ function BookingManagement({ token }) {
     {current?.error && <><p role="alert">{current.error}</p><button type="button" onClick={() => setReload(n => n + 1)}>Retry</button></>}
     {page && <>
       <p>{page.total} bookings</p>
-      {!page.bookings.length ? <p>No matching bookings.</p> : <table><thead><tr>
+      {!page.bookings.length ? <p>No matching bookings.</p> : <TableRegion label="Bookings"><table><thead><tr>
         {["Booking ID", "Customer", "Movie", "Showtime", "Seats", "Total", "Status", "Payment", "Actions"].map(x => <th scope="col" key={x}>{x}</th>)}
       </tr></thead><tbody>{page.bookings.map(b => <tr key={b.id}>
-        <td>{b.id}</td><td>{b.user.name}</td><td>{b.showtime.movie.title}</td><td>{dateTime.format(new Date(b.showtime.startTime))}</td><td>{seats(b)}</td><td>{money.format(Number(b.totalAmount))}</td><td>{b.status}</td><td>{b.payments.map(p => p.status).join(", ") || "No payment"}</td><td><button type="button" onClick={() => setSelectedId(b.id)}>View details</button></td>
-      </tr>)}</tbody></table>}
-      <button type="button" disabled={query.page <= 1} onClick={() => changePage(query.page - 1)}>Previous</button>
-      <span> Page {query.page} of {Math.max(1, Math.ceil(page.total / page.pageSize))} </span>
-      <button type="button" disabled={query.page * page.pageSize >= page.total} onClick={() => changePage(query.page + 1)}>Next</button>
+        <td><span className="table-reference" title={b.id}>{b.id}</span></td><td>{b.user.name}</td><td>{b.showtime.movie.title}</td><td>{dateTime.format(new Date(b.showtime.startTime))}</td><td>{seats(b)}</td><td className="table-amount">{money.format(Number(b.totalAmount))}</td><td><StatusBadge status={b.status} /></td><td>{b.payments.map(p => p.status).join(", ") || "No payment"}</td><td><button type="button" onClick={() => setSelectedId(b.id)}>View details</button></td>
+      </tr>)}</tbody></table></TableRegion>}
+      <nav className="admin-pagination" aria-label="Booking pages">
+        <button type="button" disabled={query.page <= 1} onClick={() => changePage(query.page - 1)}>Previous</button>
+        <span>Page {query.page} of {Math.max(1, Math.ceil(page.total / page.pageSize))}</span>
+        <button type="button" disabled={query.page * page.pageSize >= page.total} onClick={() => changePage(query.page + 1)}>Next</button>
+      </nav>
     </>}
     {selectedId && <BookingDetails key={selectedId} bookingId={selectedId} token={token} onClose={() => setSelectedId(null)} onChanged={() => setReload(n => n + 1)} />}
   </section>;
@@ -67,6 +71,8 @@ function BookingDetails({ bookingId, token, onClose, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState("");
+  const heading = useRef(null);
+  useEffect(() => { heading.current?.focus(); }, []);
   useEffect(() => {
     const controller = new AbortController();
     request("/api/admin/bookings/" + encodeURIComponent(bookingId), token, { signal: controller.signal })
@@ -87,15 +93,21 @@ function BookingDetails({ bookingId, token, onClose, onChanged }) {
     finally { setBusy(false); }
   }
   const canCancel = booking && ["PENDING", "CONFIRMED"].includes(booking.status) && booking.showtime.status === "SCHEDULED" && new Date(booking.showtime.startTime).getTime() - now >= 24 * 60 * 60 * 1000;
-  return <section>
-    <h2>Booking Details</h2><button type="button" onClick={onClose} disabled={busy}>Close details</button>
+  return <section className="admin-panel" aria-labelledby="admin-booking-details">
+    <div className="admin-panel-heading">
+      <h2 id="admin-booking-details" tabIndex={-1} ref={heading}>Booking details</h2>
+      <button type="button" onClick={onClose} disabled={busy}>Close details</button>
+    </div>
     {!booking && !error && <p role="status">Loading booking…</p>}
     {booking && <>
-      <dl><dt>Reference</dt><dd>{booking.id}</dd><dt>Customer</dt><dd>{booking.user.name} ({booking.user.email})</dd><dt>Movie and hall</dt><dd>{booking.showtime.movie.title} · {booking.showtime.hall.name}</dd><dt>Showtime</dt><dd>{dateTime.format(new Date(booking.showtime.startTime))}</dd><dt>Seats</dt><dd>{seats(booking)}</dd><dt>Total</dt><dd>{money.format(Number(booking.totalAmount))}</dd><dt>Status</dt><dd>{booking.status}</dd></dl>
+      <dl className="admin-details"><dt>Reference</dt><dd>{booking.id}</dd><dt>Customer</dt><dd>{booking.user.name} ({booking.user.email})</dd><dt>Movie and hall</dt><dd>{booking.showtime.movie.title} · {booking.showtime.hall.name}</dd><dt>Showtime</dt><dd>{dateTime.format(new Date(booking.showtime.startTime))}</dd><dt>Seats</dt><dd>{seats(booking)}</dd><dt>Total</dt><dd>{money.format(Number(booking.totalAmount))}</dd><dt>Status</dt><dd><StatusBadge status={booking.status} /></dd></dl>
       <h3>Payments</h3>
       {!booking.payments.length ? <p>No payments recorded.</p> : <ul>{booking.payments.map(p => <li key={p.id}>{p.status} · {p.method} · {money.format(Number(p.amount))}</li>)}</ul>}
       {canCancel && !confirm && <button type="button" disabled={busy} onClick={() => setConfirm(true)}>Cancel booking</button>}
-      {confirm && <><p>Cancel this booking and release its seats?</p><button type="button" onClick={cancel} disabled={busy}>Confirm cancellation</button><button type="button" onClick={() => setConfirm(false)}>Keep booking</button></>}
+      {confirm && <><p>Cancel this booking and release its seats?</p><div className="admin-actions">
+        <button type="button" className="admin-danger" onClick={cancel} disabled={busy}>Confirm cancellation</button>
+        <button type="button" onClick={() => setConfirm(false)}>Keep booking</button>
+      </div></>}
       {!canCancel && <p>Cancellation is unavailable for this booking under the current rules.</p>}
     </>}
     {message && <p role="status">{message}</p>}{error && <p role="alert">{error}</p>}

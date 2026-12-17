@@ -11,7 +11,7 @@ function Ticket({ ticket }) {
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
   }, [ticket.code]);
-  return <article>
+  return <article className="ticket-card">
     <h3>Seat {ticket.seat}</h3>
     {qr && <img src={qr} alt={"Ticket QR code for seat " + ticket.seat} />}
     {error && <p role="alert">QR code unavailable. Use the ticket code below.</p>}
@@ -30,7 +30,9 @@ export default function ETickets({ booking, onBack }) {
       <dt>Total paid</dt><dd><strong>EGP {booking.total}</strong></dd>
     </dl>
     <h2>Your E-Tickets</h2>
-    {booking.tickets.map(ticket => <Ticket key={ticket.code} ticket={ticket} />)}
-    {onBack && <button onClick={onBack}>Back to movies</button>}
+    <div className="ticket-grid">
+      {booking.tickets.map(ticket => <Ticket key={ticket.code} ticket={ticket} />)}
+    </div>
+    {onBack && <button type="button" onClick={onBack}>Back to movies</button>}
   </section>;
 }

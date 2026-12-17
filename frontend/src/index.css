@@ -7,12 +7,18 @@
   --cinema-muted: #c6bcb2;
   --cinema-border: #625b58;
   --cinema-font: "Aptos", "Segoe UI", system-ui, sans-serif;
+  --control-height: 2.375rem;
+  --control-radius: 4px;
   font-family: var(--cinema-font);
   color: var(--cinema-cream);
   background: var(--cinema-charcoal);
   line-height: 1.5;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+}
+
+@media (pointer: coarse), (max-width: 45rem) {
+  :root { --control-height: 2.75rem; }
 }
 
 *, *::before, *::after { box-sizing: border-box; }

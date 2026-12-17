@@ -120,14 +120,7 @@ export default function MovieBrowsing({ onBookShowtime, initialView = "home", on
             ))}
           </div>
         ) : (
-          <>
-            <p>No movies are showing yet.</p>
-            <div className="movie-grid" aria-hidden="true">
-              {Array.from({ length: 4 }, (_, index) => (
-                <div className="movie-poster movie-poster-placeholder" key={index}><span>CNC</span></div>
-              ))}
-            </div>
-          </>
+          <p className="empty-state">No movies are showing yet.</p>
         ))}
       </section>
     </>
@@ -153,7 +146,7 @@ export default function MovieBrowsing({ onBookShowtime, initialView = "home", on
             <MovieCard key={movie.id} movie={movie} onOpenMovie={(id) => openMovie(id, date)} />
           ))}
         </div>
-      ) : <p>{movies.length ? "No movies match these filters." : "No movies are showing yet."}</p>)}
+      ) : <p className="empty-state">{movies.length ? "No movies match these filters." : "No movies are showing yet."}</p>)}
     </section>
   );
 }
