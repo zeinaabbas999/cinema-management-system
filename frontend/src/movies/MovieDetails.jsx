@@ -84,15 +84,13 @@ export default function MovieDetails({ movieId, initialDate, onBack, onBookShowt
   return (
     <section className="cinema-container movie-detail-page">
       <button type="button" onClick={onBack}>Back to movies</button>
-      <div className="movie-detail-intro">
-        {poster && <img src={poster} alt="" width="190" />}
-        <div>
-          <h1>{movie.title}</h1>
-          <p>{[movie.genre, movie.durationMin + " min", movie.language, movie.ageRating]
-            .filter(Boolean).join(" · ")}</p>
-          {movie.description && <p>{movie.description}</p>}
-        </div>
-      </div>
+      {poster && <img className="movie-detail-poster" src={poster} alt="" width="190" />}
+      <header className="movie-detail-intro">
+        <h1>{movie.title}</h1>
+        <p className="movie-detail-meta">{[movie.genre, movie.durationMin + " min", movie.language, movie.ageRating]
+          .filter(Boolean).join(" · ")}</p>
+        {movie.description && <p>{movie.description}</p>}
+      </header>
       <section className="movie-showtimes" aria-labelledby="showtimes-heading">
         <h2 id="showtimes-heading">Showtimes</h2>
         {showtimes.length === 0 ? <p>No upcoming showtimes for this movie.</p> : (

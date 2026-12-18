@@ -123,29 +123,33 @@
 .customer-layout .seat-sign-in:hover:not(:disabled) { background: var(--cinema-surface); }
 
 .customer-layout .cinema-hero {
-  background: var(--cinema-surface);
-  display: grid;
-  align-items: center;
-  padding: clamp(1rem, 2vw, 1.75rem) max(var(--page-margin), (100% - var(--content-width)) / 2);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  min-height: clamp(17rem, 27vw, 26rem);
+  padding-block: clamp(1.5rem, 4vw, 3.5rem);
+  background: var(--cinema-charcoal);
 }
-.customer-layout .cinema-hero:has(> .cinema-hero-poster:not([hidden])) {
-  grid-template-columns: minmax(0, 1fr) minmax(8rem, 28%);
-  column-gap: var(--layout-gap);
+.customer-layout .cinema-hero-artwork,
+.customer-layout .cinema-hero::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
 }
-.customer-layout .cinema-hero-poster:not([hidden]) {
-  grid-area: 1 / 2;
-  display: block;
-  justify-self: center;
-  width: min(100%, 10.5rem);
-  aspect-ratio: 2 / 3;
-  object-fit: contain;
-}
-
-.customer-layout .cinema-hero-inner {
-  grid-area: 1 / 1;
+.customer-layout .cinema-hero-artwork {
   width: 100%;
-  padding-block: .25rem;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
 }
+.customer-layout .cinema-hero::before {
+  content: "";
+  z-index: 0;
+  background: linear-gradient(90deg, rgb(24 24 26 / .92), rgb(24 24 26 / .52) 42%, transparent 75%),
+    linear-gradient(0deg, rgb(24 24 26 / .72), transparent 58%);
+}
+.customer-layout .cinema-hero-inner { position: relative; }
 
 .customer-layout .cinema-hero h1 {
   max-width: 23ch;
@@ -159,7 +163,7 @@
 .customer-layout .cinema-hero p {
   margin: .65rem 0 0;
   max-width: 55ch;
-  color: var(--cinema-muted);
+  color: var(--cinema-cream);
   font-size: 1rem;
   line-height: 1.42;
 }
@@ -224,10 +228,10 @@
 .customer-layout .cinema-section-heading .text-button { padding-inline: .35rem; }
 
 .customer-layout .movie-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--layout-gap); }
+.customer-layout .now-showing .movie-grid { grid-template-columns: repeat(min(3, var(--featured-columns)), minmax(0, 1fr)); }
 @media (min-width: 68rem) {
   .customer-layout .catalog-page .movie-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .customer-layout .now-showing .movie-grid { grid-template-columns: repeat(4, minmax(0, 14rem)); }
-  .customer-layout .now-showing .cinema-section-heading { max-width: calc(56rem + 3 * var(--layout-gap)); }
+  .customer-layout .now-showing .movie-grid { grid-template-columns: repeat(var(--featured-columns), minmax(0, 1fr)); }
 }
 @media (min-width: 96rem) {
   .customer-layout .catalog-page .movie-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -306,15 +310,20 @@
 .customer-layout .customer-fields p { margin: 0 0 1rem; }
 .customer-layout .customer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
 .customer-layout .customer-card-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--layout-gap); max-width: 76rem; list-style: none; padding: 0; }
-.customer-layout .customer-card-list article { height: 100%; min-width: 0; border: 1px solid var(--cinema-border); border-radius: 4px; padding: 1rem; }
-.customer-layout .customer-card-list h3 { margin: 0 0 .75rem; }
+.customer-layout .customer-card-list > li > article { height: 100%; min-width: 0; border: 1px solid var(--cinema-border); border-radius: 4px; padding: 1rem; }
+.customer-layout .booking-card-heading h3 { margin: 0 0 .75rem; }
 .booking-card-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .3rem .7rem; }
+.booking-tickets { margin-block-end: .65rem; }
+.customer-layout .booking-tickets > button { border-color: var(--cinema-border); }
+.booking-tickets .ticket-grid { margin-top: .75rem; }
 .customer-layout .booking-cancel-trigger { background: transparent; border-color: var(--cinema-border); }
 .customer-layout .booking-cancel-trigger:hover:not(:disabled) { background: var(--cinema-surface); }
 .booking-cancel section { padding-top: .75rem; border-top: 1px solid var(--cinema-border); }
 .booking-cancel h4 { margin: 0; }
-.booking-cancel ul { padding-inline-start: 1.15rem; }
+.booking-cancel ul { margin-block: .65rem 1rem; padding-inline-start: 1.15rem; }
 .booking-cancel li + li { margin-top: .35rem; }
+.customer-layout :is(p, ul, ol) + .customer-actions,
+.admin-content :is(p, ul, ol) + .admin-actions { margin-block-start: .85rem; }
 .empty-state { margin: .75rem 0; padding-block: .65rem; border-block-start: 1px solid var(--cinema-border); color: var(--cinema-muted); }
 .customer-layout .site-notice { margin-block: .55rem 0; padding-block: .4rem; border-bottom: 1px solid var(--cinema-border); }
 
@@ -335,16 +344,15 @@
   .customer-layout .customer-nav-actions { gap: .3rem; }
   .customer-layout .customer-nav-actions button { padding-inline: .55rem; }
   .customer-layout .customer-nav-links a, .customer-layout .customer-nav-actions a, .customer-layout .customer-nav-actions button { font-size: .82rem; }
-  .customer-layout .cinema-hero:has(> .cinema-hero-poster:not([hidden])) {
-    grid-template-columns: minmax(0, 1fr) clamp(4.5rem, 22vw, 7rem);
-    column-gap: .75rem;
+  .customer-layout .cinema-hero::before {
+    background: linear-gradient(0deg, rgb(24 24 26 / .95), rgb(24 24 26 / .62) 53%, rgb(24 24 26 / .12));
   }
-  .customer-layout .cinema-hero-poster:not([hidden]) { width: 100%; }
   .customer-layout .cinema-hero h1 { font-size: clamp(1.4rem, 6vw, 1.95rem); }
   .customer-layout .cinema-hero p { font-size: .9rem; }
   .customer-layout .showtime-finder-inner { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; }
   .customer-layout .showtime-finder button { grid-column: 1 / -1; justify-self: start; }
   .customer-layout .movie-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .customer-layout .now-showing .movie-grid { grid-template-columns: repeat(min(2, var(--featured-columns)), minmax(0, 1fr)); }
   .customer-layout .catalog-filters { grid-template-columns: 1fr; }
   .customer-layout .cinema-section-heading .text-button { font-size: .72rem; text-align: right; }
 }
@@ -370,27 +378,39 @@
 .customer-layout .movie-detail-page > button:first-child::before,
 .customer-layout .seat-page > section > button:first-child::before { content: "←" / ""; margin-inline-end: .45rem; }
 
-.customer-layout .movie-detail-intro {
+.customer-layout .movie-detail-page {
+  max-width: 74rem;
+}
+.customer-layout .movie-detail-page:has(> .movie-detail-intro) {
   display: grid;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "back" "intro" "showtimes";
   gap: var(--layout-gap);
-  margin-block: .5rem var(--section-space);
+  align-items: start;
 }
-.customer-layout .movie-detail-intro:has(> img) {
-  grid-template-columns: clamp(6rem, 17vw, 11rem) minmax(0, 1fr);
+.customer-layout .movie-detail-page:has(> .movie-detail-poster) {
+  grid-template-columns: clamp(5.5rem, 17vw, 13.5rem) minmax(0, 1fr);
+  grid-template-areas: "back back" "poster intro" "showtimes showtimes";
 }
-.customer-layout .movie-detail-intro img {
+.customer-layout .movie-detail-page:has(> .movie-detail-intro) > button:first-child {
+  grid-area: back;
+  justify-self: start;
+  margin: 0;
+}
+.customer-layout .movie-detail-intro { grid-area: intro; min-width: 0; }
+.customer-layout .movie-detail-poster {
+  grid-area: poster;
   display: block;
-  border-radius: 4px;
+  border-radius: var(--control-radius);
   width: 100%;
   height: auto;
 }
 .customer-layout .movie-detail-intro h1 { margin-bottom: .55rem; }
 .customer-layout .movie-detail-intro p { max-width: 62ch; margin: .65rem 0 0; }
-.customer-layout .movie-detail-intro p:first-of-type { color: var(--cinema-muted); }
-.movie-showtimes { min-width: 0; padding: clamp(.8rem, 1.65vw, 1.15rem); border: 1px solid var(--cinema-border); border-radius: var(--control-radius); }
+.customer-layout .movie-detail-meta { color: var(--cinema-muted); }
+.movie-showtimes { grid-area: showtimes; min-width: 0; padding-top: 1rem; border-top: 1px solid var(--cinema-border); }
 .movie-showtimes h2 { margin: 0 0 .85rem; }
-.showtime-date { display: grid; gap: .35rem; }
+.showtime-date { display: grid; gap: .35rem; max-width: 24rem; }
 .showtime-date label { font-weight: 650; }
 .customer-layout .showtime-options {
   margin: 1.25rem 0;
@@ -402,9 +422,16 @@
   color: var(--cinema-muted);
   font-size: .9rem;
 }
-.showtime-hall { padding-block: .75rem; border-top: 1px solid var(--cinema-border); }
+.showtime-hall {
+  display: grid;
+  grid-template-columns: minmax(6rem, 8rem) minmax(0, 1fr);
+  align-items: center;
+  gap: .5rem;
+  padding-block: .55rem;
+  border-top: 1px solid var(--cinema-border);
+}
 .showtime-hall:last-child { padding-bottom: 0; }
-.showtime-hall h3 { margin: 0 0 .5rem; font-size: 1rem; }
+.showtime-hall h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
 .showtime-slots { display: flex; flex-wrap: wrap; gap: .5rem; }
 .showtime-slot {
   display: flex;
@@ -429,28 +456,14 @@
   border-color: #d05450;
 }
 
-@media (min-width: 68rem) {
-  .customer-layout .movie-detail-page:has(> .movie-detail-intro) {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    column-gap: var(--layout-gap);
-    align-items: start;
-    align-content: start;
+@media (min-width: 48rem) {
+  .customer-layout .movie-detail-page:has(> .movie-detail-poster) {
+    grid-template-areas: "back back" "poster intro" "poster showtimes";
   }
-  .customer-layout .movie-detail-page > button:first-child { grid-column: 1 / -1; justify-self: start; }
-  .customer-layout .movie-detail-intro { margin: 0; }
 }
 
-@media (max-width: 35rem) {
-  .customer-layout .movie-detail-intro:has(> img) {
-    grid-template-columns: clamp(5rem, 26vw, 8rem) minmax(0, 1fr);
-    gap: .5rem 1rem;
-  }
-  .customer-layout .movie-detail-intro:has(> img) > div { display: contents; }
-  .customer-layout .movie-detail-intro img { grid-row: 1 / span 2; }
-  .customer-layout .movie-detail-intro:has(> img) h1 { align-self: end; margin: 0; }
-  .customer-layout .movie-detail-intro:has(> img) p:first-of-type { margin: 0; }
-  .customer-layout .movie-detail-intro:has(> img) p:nth-of-type(2) { grid-column: 1 / -1; }
+@media (max-width: 25rem) {
+  .showtime-hall { grid-template-columns: 6rem minmax(0, 1fr); }
 }
 
 .customer-layout .seat-sign-in { float: inline-end; margin: 0 0 .5rem .5rem; }
@@ -590,17 +603,52 @@
 .payment-methods input { flex: none; margin: 0; accent-color: var(--cinema-red); }
 .checkout-summary { min-width: 0; }
 .checkout-payment-note { color: var(--cinema-muted); font-size: .9rem; }
+.booking-confirmation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--layout-gap);
+  align-items: start;
+}
+.customer-layout .booking-confirmation > h1 { margin: 0; }
+.customer-layout .booking-confirmation-details {
+  width: 100%;
+  margin: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+}
+.booking-confirmation :is(.booking-confirmation-summary, .booking-confirmation-tickets) { min-width: 0; }
+.booking-confirmation h2 { margin: 0 0 .7rem; }
+.booking-confirmation-details code { font-size: .85rem; font-weight: 400; }
+.booking-confirmation > button { justify-self: start; }
 .ticket-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: var(--layout-gap);
-  max-width: 62rem;
-  margin-bottom: 1.25rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.25rem), 1fr));
+  gap: .75rem;
 }
 .ticket-card { padding: .85rem; border: 1px solid var(--cinema-border); border-radius: var(--control-radius); background: var(--cinema-surface); }
 .ticket-card h3 { margin: 0 0 .65rem; }
-.ticket-card img { display: block; width: min(8rem, 100%); height: auto; }
+.ticket-card img { display: block; width: min(8rem, 100%); height: auto; margin-inline: auto; }
 .ticket-card p { margin: .65rem 0 0; padding-top: .55rem; border-top: 1px dashed var(--cinema-border); overflow-wrap: anywhere; font-size: .88rem; }
+.ticket-card p span { display: block; color: var(--cinema-muted); }
+.ticket-card code { font-size: .8rem; }
+
+@media (min-width: 56rem) {
+  .booking-confirmation {
+    grid-template-columns: minmax(17rem, 25%) minmax(0, 1fr);
+    grid-template-areas:
+      "title title"
+      "details tickets"
+      "back tickets";
+    grid-template-rows: auto auto 1fr;
+  }
+  .booking-confirmation > h1 { grid-area: title; }
+  .booking-confirmation-summary { grid-area: details; }
+  .booking-confirmation-tickets { grid-area: tickets; }
+  .booking-confirmation > button { grid-area: back; }
+}
+
+@media (max-width: 25rem) {
+  .ticket-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); }
+}
 
 .customer-layout .snack-menu {
   display: grid;
@@ -751,6 +799,21 @@
 .admin-editor-field p { margin: .25rem 0 0; color: var(--cinema-muted); font-size: .85rem; }
 .admin-editor-field-wide, .admin-editor-field:has(> input[type="file"]), .admin-editor-actions { grid-column: 1 / -1; }
 .admin-editor-actions { display: flex; flex-wrap: wrap; gap: .5rem; padding-top: .2rem; }
+.admin-catalog-management > section > h2,
+.admin-catalog-lists h2 { margin: 0 0 .65rem; }
+.admin-catalog-management .admin-editor-grid { margin: 0; }
+.admin-catalog-management :is(.table-region, .admin-catalog-lists) { min-width: 0; }
+.admin-catalog-lists { display: grid; gap: 1.15rem; }
+.admin-catalog-management .admin-catalog-lists > section { margin: 0; min-width: 0; }
+.admin-catalog-management .table-region { border: 1px solid var(--admin-line); border-radius: var(--control-radius); }
+.admin-content .booking-filters {
+  display: grid;
+  grid-template-columns: minmax(12rem, 2fr) repeat(2, minmax(8rem, 1fr)) auto;
+  gap: .65rem;
+}
+.booking-filters .admin-actions { justify-content: flex-start; }
+.admin-booking-details .admin-panel-heading { margin-bottom: .85rem; }
+.admin-booking-details .admin-actions { justify-content: flex-start; }
 @media (min-width: 80rem) {
   .admin-content > section:has(> section > .admin-editor-grid) {
     display: grid;
@@ -762,8 +825,14 @@
   .admin-content > section:has(> section > .admin-editor-grid) > section { min-width: 0; margin-top: 0; }
   .admin-content > section:has(> section > .admin-editor-grid) > section:nth-of-type(n + 3) { margin-top: .9rem; }
 }
+@media (max-width: 79.99rem) {
+  .admin-catalog-lists { margin-top: 1.15rem; }
+  .admin-content .booking-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .booking-filters > label:first-child, .booking-filters .admin-actions { grid-column: 1 / -1; }
+}
 @media (max-width: 36rem) {
   .admin-editor-grid { grid-template-columns: minmax(0,1fr); }
+  .booking-filters .admin-actions { gap: .5rem; }
 }
 
 @media (max-width: 48rem) {

@@ -245,7 +245,7 @@ export default function AdminMovieManagement({ token }) {
   }
 
   return (
-    <section>
+    <section className="admin-catalog-management">
       <header className="admin-page-heading">
         <div><h1>Movie Management</h1><p>Manage movies and their listing status.</p></div>
       </header>
@@ -332,7 +332,7 @@ export default function AdminMovieManagement({ token }) {
               <p>Current poster: {form.posterUrl}</p>
             )}
           </div>
-          <div className="admin-editor-field">
+          <div className="admin-editor-field admin-editor-field-wide">
             <label htmlFor="trailerUrl">Trailer URL</label>
             <input
               id="trailerUrl"

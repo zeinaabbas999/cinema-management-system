@@ -37,13 +37,15 @@ function BookingManagement({ token }) {
   function apply(e) { e.preventDefault(); setSelectedId(null); setQuery({ search, status, date, page: 1 }); }
   function changePage(n) { setSelectedId(null); setQuery(q => ({ ...q, page: n })); }
   return <section>
-    <h1>Booking Management</h1>
-    <form onSubmit={apply}>
+    <header className="admin-page-heading"><h1>Booking Management</h1></header>
+    <form className="booking-filters" onSubmit={apply}>
       <label>Search bookings <input value={search} maxLength={254} onChange={e => setSearch(e.target.value)} placeholder="Booking ID, customer or movie" /></label>
       <label>Status <select value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option>{states.map(s => <option key={s}>{s}</option>)}</select></label>
       <label>Showtime date <input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
-      <button type="submit">Apply filters</button>
-      <button type="button" onClick={() => { setSearch(""); setStatus(""); setDate(""); setSelectedId(null); setQuery({ search: "", status: "", date: "", page: 1 }); }}>Clear filters</button>
+      <div className="admin-actions">
+        <button type="submit">Apply filters</button>
+        <button type="button" onClick={() => { setSearch(""); setStatus(""); setDate(""); setSelectedId(null); setQuery({ search: "", status: "", date: "", page: 1 }); }}>Clear filters</button>
+      </div>
     </form>
     {!current && <p role="status">Loading bookings…</p>}
     {current?.error && <><p role="alert">{current.error}</p><button type="button" onClick={() => setReload(n => n + 1)}>Retry</button></>}
@@ -93,7 +95,7 @@ function BookingDetails({ bookingId, token, onClose, onChanged }) {
     finally { setBusy(false); }
   }
   const canCancel = booking && ["PENDING", "CONFIRMED"].includes(booking.status) && booking.showtime.status === "SCHEDULED" && new Date(booking.showtime.startTime).getTime() - now >= 24 * 60 * 60 * 1000;
-  return <section className="admin-panel" aria-labelledby="admin-booking-details">
+  return <section className="admin-panel admin-booking-details" aria-labelledby="admin-booking-details">
     <div className="admin-panel-heading">
       <h2 id="admin-booking-details" tabIndex={-1} ref={heading}>Booking details</h2>
       <button type="button" onClick={onClose} disabled={busy}>Close details</button>

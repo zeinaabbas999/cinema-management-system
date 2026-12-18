@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import BookingCancelButton from "../BookingCancelButton";
+import { TicketGrid } from "../ETickets";
 import StatusBadge from "../components/StatusBadge";
 
 const showtimeFormat = new Intl.DateTimeFormat("en-GB", {
@@ -191,6 +192,7 @@ function MyBookings({ token }) {
                       <dt>Seats</dt><dd>{booking.bookingSeats.map(({ seat }) => seat.rowLabel + seat.seatNumber).join(", ") || "No seats listed"}</dd>
                       <dt>Total</dt><dd>{money.format(Number(booking.totalAmount))}</dd>
                     </dl>
+                    {booking.status === "CONFIRMED" && <BookingTickets bookingId={booking.id} token={token} />}
                     {["PENDING", "CONFIRMED"].includes(booking.status) && booking.showtime.status === "SCHEDULED" && (
                       <BookingCancelButton
                         booking={booking}
@@ -218,6 +220,53 @@ function MyBookings({ token }) {
       )}
     </section>
   );
+}
+
+function BookingTickets({ bookingId, token }) {
+  const panelId = useId();
+  const [showTickets, setShowTickets] = useState(false);
+
+  return <div className="booking-tickets">
+    <button type="button" className="nav-secondary" aria-expanded={showTickets} aria-controls={panelId}
+      onClick={() => setShowTickets((showing) => !showing)}>
+      {showTickets ? "Hide e-tickets" : "Show e-tickets"}
+    </button>
+    <div id={panelId} hidden={!showTickets}>
+      {showTickets && <BookingTicketContent bookingId={bookingId} token={token} />}
+    </div>
+  </div>;
+}
+
+function BookingTicketContent({ bookingId, token }) {
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadTickets() {
+      try {
+        const response = await fetch("/api/bookings/" + encodeURIComponent(bookingId) + "/checkout", {
+          headers: { Authorization: "Bearer " + token },
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("Could not load your e-tickets.");
+        const { booking } = await response.json();
+        if (!controller.signal.aborted) setResult({ attempt, tickets: booking.tickets });
+      } catch {
+        if (!controller.signal.aborted) setResult({ attempt, error: "Could not load your e-tickets." });
+      }
+    }
+
+    loadTickets();
+    return () => controller.abort();
+  }, [attempt, bookingId, token]);
+
+  if (result?.attempt !== attempt) return <p role="status">Loading e-tickets…</p>;
+  if (result.error) return <LoadError message={result.error} retry={() => setAttempt((value) => value + 1)} />;
+  if (!result.tickets.length) return <p>No e-tickets are available for this booking.</p>;
+  return <TicketGrid tickets={result.tickets} />;
 }
 
 function LoadError({ message, retry }) {

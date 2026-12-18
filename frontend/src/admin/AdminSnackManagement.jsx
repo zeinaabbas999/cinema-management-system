@@ -212,7 +212,7 @@ export default function AdminSnackManagement({ token }) {
   }
 
   return (
-    <section>
+    <section className="admin-catalog-management">
       <header className="admin-page-heading">
         <div><h1>Snack Management</h1><p>Manage the menu, stock, and snack orders.</p></div>
       </header>
@@ -244,7 +244,7 @@ export default function AdminSnackManagement({ token }) {
               onChange={handleChange}
             />
           </div>
-          <div className="admin-editor-field">
+          <div className="admin-editor-field admin-editor-field-wide">
             <label htmlFor="imageUrl">Image URL</label>
             <input
               id="imageUrl"
@@ -280,7 +280,7 @@ export default function AdminSnackManagement({ token }) {
               required
             />
           </div>
-          <div className="admin-editor-field">
+          <div className="admin-editor-field admin-editor-field-wide">
             <label>
               <input
                 name="isAvailable"
@@ -305,94 +305,96 @@ export default function AdminSnackManagement({ token }) {
         </form>
       </section>
 
-      <section>
-        <h2>All Snacks ({snacks.length})</h2>
+      <div className="admin-catalog-lists">
+        <section>
+          <h2>All Snacks ({snacks.length})</h2>
 
-        {snacks.length === 0 ? (
-          <p>No snacks found. Add your first snack above.</p>
-        ) : (
-          <TableRegion label="Snack inventory"><table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Price</th>
-                <th>Stock</th>
-                <th>Availability</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {snacks.map((snack) => (
-                <tr key={snack.id}>
-                  <td>{snack.name}</td>
-                  <td className="table-amount">{Number(snack.price).toFixed(2)}</td>
-                  <td>{snack.stockQuantity}</td>
-                  <td><StatusBadge status={snack.isAvailable ? "Available" : "Unavailable"} /></td>
-                  <td><div className="admin-row-actions">
-                    <button type="button" onClick={() => handleEdit(snack)}>
-                      Edit
-                    </button>
-
-                    <button type="button" className="admin-danger" onClick={() => handleDelete(snack)}>
-                      Delete
-                    </button>
-                  </div></td>
+          {snacks.length === 0 ? (
+            <p>No snacks found. Add your first snack above.</p>
+          ) : (
+            <TableRegion label="Snack inventory"><table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Price</th>
+                  <th>Stock</th>
+                  <th>Availability</th>
+                  <th>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table></TableRegion>
-        )}
-      </section>
+              </thead>
 
-      <section>
-        <h2>Snack Orders ({orders.length})</h2>
+              <tbody>
+                {snacks.map((snack) => (
+                  <tr key={snack.id}>
+                    <td>{snack.name}</td>
+                    <td className="table-amount">{Number(snack.price).toFixed(2)}</td>
+                    <td>{snack.stockQuantity}</td>
+                    <td><StatusBadge status={snack.isAvailable ? "Available" : "Unavailable"} /></td>
+                    <td><div className="admin-row-actions">
+                      <button type="button" onClick={() => handleEdit(snack)}>
+                        Edit
+                      </button>
 
-        {orders.length === 0 ? (
-          <p>No snack orders found.</p>
-        ) : (
-          <TableRegion label="Snack orders"><table>
-            <thead>
-              <tr>
-                <th>Order ID</th>
-                <th>Items</th>
-                <th>Total</th>
-                <th>Status</th>
-                <th>Update Status</th>
-              </tr>
-            </thead>
+                      <button type="button" className="admin-danger" onClick={() => handleDelete(snack)}>
+                        Delete
+                      </button>
+                    </div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></TableRegion>
+          )}
+        </section>
 
-            <tbody>
-              {orders.map((order) => (
-                <tr key={order.id}>
-                  <td>{order.id}</td>
-                  <td>
-                    {order.items
-                      .map((item) => `${item.snack.name} x ${item.quantity}`)
-                      .join(", ")}
-                  </td>
-                  <td>{Number(order.totalAmount).toFixed(2)}</td>
-                  <td><StatusBadge status={order.status} /></td>
-                  <td>
-                    <select
-                      value={order.status}
-                      onChange={(event) =>
-                        handleOrderStatus(order.id, event.target.value)
-                      }
-                    >
-                      {ORDER_STATUSES.map((status) => (
-                        <option key={status} value={status}>
-                          {status.replaceAll("_", " ")}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
+        <section>
+          <h2>Snack Orders ({orders.length})</h2>
+
+          {orders.length === 0 ? (
+            <p>No snack orders found.</p>
+          ) : (
+            <TableRegion label="Snack orders"><table>
+              <thead>
+                <tr>
+                  <th>Order ID</th>
+                  <th>Items</th>
+                  <th>Total</th>
+                  <th>Status</th>
+                  <th>Update Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table></TableRegion>
-        )}
-      </section>
+              </thead>
+
+              <tbody>
+                {orders.map((order) => (
+                  <tr key={order.id}>
+                    <td><span className="table-reference" title={order.id}>{order.id}</span></td>
+                    <td>
+                      {order.items
+                        .map((item) => `${item.snack.name} x ${item.quantity}`)
+                        .join(", ")}
+                    </td>
+                    <td>{Number(order.totalAmount).toFixed(2)}</td>
+                    <td><StatusBadge status={order.status} /></td>
+                    <td>
+                      <select
+                        value={order.status}
+                        onChange={(event) =>
+                          handleOrderStatus(order.id, event.target.value)
+                        }
+                      >
+                        {ORDER_STATUSES.map((status) => (
+                          <option key={status} value={status}>
+                            {status.replaceAll("_", " ")}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></TableRegion>
+          )}
+        </section>
+      </div>
     </section>
   );
 }
