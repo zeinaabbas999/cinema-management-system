@@ -4,7 +4,11 @@
   --section-space: clamp(1.25rem, 2.2vw, 2rem);
   --layout-gap: clamp(.85rem, 1.8vw, 1.5rem);
   min-height: 100svh;
+  display: flex;
+  flex-direction: column;
 }
+
+.customer-layout > main { flex: 1; min-width: 0; }
 
 .customer-layout .cinema-container,
 .customer-layout .customer-navbar {
@@ -326,6 +330,47 @@
 .admin-content :is(p, ul, ol) + .admin-actions { margin-block-start: .85rem; }
 .empty-state { margin: .75rem 0; padding-block: .65rem; border-block-start: 1px solid var(--cinema-border); color: var(--cinema-muted); }
 .customer-layout .site-notice { margin-block: .55rem 0; padding-block: .4rem; border-bottom: 1px solid var(--cinema-border); }
+
+.cinema-footer {
+  background: var(--cinema-surface);
+}
+
+.cinema-footer-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 1.5rem clamp(1.25rem, 4vw, 3.5rem);
+  padding-block: clamp(1.5rem, 3vw, 2.6rem);
+}
+
+.cinema-footer-brand { display: flex; align-items: center; gap: .65rem; font-weight: 700; }
+.cinema-footer-brand img { flex: none; }
+.cinema-footer-identity p { margin: .95rem 0 .65rem; font-size: .9rem; color: var(--cinema-muted); }
+.cinema-footer-identity p span { display: block; color: var(--cinema-cream); font-variant-numeric: tabular-nums; }
+.cinema-footer-socials { display: flex; flex-wrap: wrap; gap: .2rem .85rem; }
+.cinema-footer nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem clamp(1.25rem, 4vw, 3.5rem); }
+.cinema-footer-group h2 { margin: .2rem 0 .5rem; font-size: 1rem; }
+.cinema-footer ul { list-style: none; margin: 0; padding: 0; }
+.customer-layout .cinema-footer a { display: inline-flex; align-items: center; min-height: 2.125rem; font-size: .84rem; color: var(--cinema-muted); text-decoration: none; }
+.customer-layout .cinema-footer a:is(:hover, [aria-current="page"]) { color: var(--cinema-cream); text-decoration: underline; text-underline-offset: .22em; }
+
+.customer-layout .policy-page { max-width: 48rem; padding-block: var(--section-space) calc(var(--section-space) + 1rem); }
+.policy-page-header { margin-bottom: 1.15rem; }
+.policy-page-header h1 { margin: 0; font-size: clamp(1.65rem, 2.8vw, 2.35rem); line-height: 1.15; }
+.policy-page-section { padding-block: .9rem; }
+.policy-page-section h2 { margin: 0 0 .4rem; font-size: clamp(1.3rem, 2vw, 1.55rem); line-height: 1.2; }
+.policy-page-section p { margin: 0; }
+.policy-page-section a { display: inline-block; margin-top: .55rem; font-size: .875rem; font-style: italic; text-underline-offset: .2em; }
+.policy-social-links { display: flex; flex-wrap: wrap; gap: .35rem 1rem; list-style: none; padding: 0; margin: 0; }
+.policy-contact-details { display: grid; gap: .45rem; margin: .75rem 0 0; }
+.policy-contact-details > div { display: grid; grid-template-columns: minmax(4.5rem, 7rem) minmax(0, 1fr); column-gap: .7rem; }
+.policy-contact-details dt { color: var(--cinema-muted); }
+.policy-contact-details dd { margin: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 37rem) {
+  .cinema-footer-inner { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .customer-layout .cinema-footer a { min-height: var(--control-height); }
+}
 
 @media (max-width: 850px) {
   .customer-layout .customer-navbar { grid-template-columns: minmax(0, 1fr) auto; padding-top: .4rem; gap: .15rem .5rem; }

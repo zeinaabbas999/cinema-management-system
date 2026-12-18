@@ -15,6 +15,8 @@ import HallManagement from "./admin/HallManagement";
 import ShowtimeScheduling from "./admin/ShowtimeScheduling";
 import AdminSnackManagement from "./admin/AdminSnackManagement";
 import AdminBookingManagement from "./admin/AdminBookingManagement";
+import PolicyPage from "./policies/PolicyPage";
+import { sitePolicies } from "./policies/sitePolicies";
 import AdminUserManagement from "./admin/AdminUserManagement";
 import "./App.css";
 
@@ -164,6 +166,8 @@ function App() {
         onSelectSeats={(message) => navigate("/movies", message)}
         onOpenCheckout={openCheckout} />
     </section>;
+  } else if (Object.hasOwn(sitePolicies, pathname)) {
+    page = <PolicyPage policy={sitePolicies[pathname]} onNavigate={navigate} />;
   } else {
     page = <section className="cinema-container catalog-page">
       <h1>Page not found</h1>
