@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { safeMediaUrl } from "../movies/media";
 
 const currency = new Intl.NumberFormat("en-EG", { style: "currency", currency: "EGP" });
+const bookingMessage = "Choose a movie and reserve your seats first. You can add snacks at checkout.";
 
 export default function PublicSnackMenu({ token, onSignIn, onSelectSeats, onOpenCheckout }) {
   return (
@@ -81,12 +82,18 @@ function SnackMenu({ token, onSignIn, onSelectSeats, onOpenCheckout }) {
       if (!controller.signal.aborted) setAdding("");
     }
 
-    if (selectSeats) onSelectSeats("Select seats before adding snacks.");
+    if (selectSeats) onSelectSeats(bookingMessage);
   }
 
   return (
     <section>
       <h1>Snacks &amp; Drinks</h1>
+      <p>{bookingMessage}</p>
+      {onSelectSeats && (
+        <div className="customer-actions">
+          <button type="button" className="nav-secondary" onClick={() => onSelectSeats(bookingMessage)}>Book a movie</button>
+        </div>
+      )}
       {!menu && <p role="status">Loading snacks…</p>}
       {menu?.error && (
         <>

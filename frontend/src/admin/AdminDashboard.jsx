@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import TableRegion from "../components/TableRegion";
+import StatusBadge from "../components/StatusBadge";
 
 const money = new Intl.NumberFormat("en-EG", { style: "currency", currency: "EGP" });
 const time = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
@@ -54,12 +56,12 @@ function DashboardContent({ data, onNavigate }) {
     <div className="admin-panel-heading"><h2>Today's Showtimes</h2>
       <button type="button" onClick={() => onNavigate?.("showtimes")}>View schedule</button>
     </div>
-    {!showtimes.length ? <p>No showtimes today.</p> : <table><thead><tr>
+    {!showtimes.length ? <p>No showtimes today.</p> : <TableRegion label="Today's showtimes"><table><thead><tr>
       <th scope="col">Movie</th><th scope="col">Hall</th><th scope="col">Time</th><th scope="col">Seats</th><th scope="col">Occupancy</th>
     </tr></thead><tbody>{showtimes.map(s => <tr key={s.id}>
       <td>{s.movie}</td><td>{s.hall}</td><td>{time.format(new Date(s.startTime))}</td><td>{s.booked}/{s.capacity}</td>
       <td><progress value={s.occupancy} max="100" aria-label={s.hall + " occupancy"} /> {s.occupancy}%</td>
-    </tr>)}</tbody></table>}
+    </tr>)}</tbody></table></TableRegion>}
     </section>
     <section className="admin-panel">
     <h2>Occupancy by Hall</h2>
@@ -70,11 +72,11 @@ function DashboardContent({ data, onNavigate }) {
     <div className="admin-panel-heading"><h2>Recent Bookings</h2>
       <button type="button" onClick={() => onNavigate?.("bookings")}>View bookings</button>
     </div>
-    {!recentBookings.length ? <p>No bookings yet.</p> : <table><thead><tr>
+    {!recentBookings.length ? <p>No bookings yet.</p> : <TableRegion label="Recent bookings"><table><thead><tr>
       {["Booking ID", "Customer", "Movie", "Showtime", "Seats", "Total", "Status"].map(label => <th scope="col" key={label}>{label}</th>)}
     </tr></thead><tbody>{recentBookings.map(b => <tr key={b.id}>
-      <td>{b.id}</td><td>{b.customer}</td><td>{b.movie}</td><td>{time.format(new Date(b.startTime))}</td><td>{b.seats || "—"}</td><td>{money.format(Number(b.total))}</td><td><span className="admin-status" data-status={b.status}>{b.status}</span></td>
-    </tr>)}</tbody></table>}
+      <td><span className="table-reference" title={b.id}>{b.id}</span></td><td>{b.customer}</td><td>{b.movie}</td><td>{time.format(new Date(b.startTime))}</td><td>{b.seats || "—"}</td><td className="table-amount">{money.format(Number(b.total))}</td><td><StatusBadge status={b.status} /></td>
+    </tr>)}</tbody></table></TableRegion>}
     </section>
     <section className="admin-panel">
     <h2>Quick Actions</h2>

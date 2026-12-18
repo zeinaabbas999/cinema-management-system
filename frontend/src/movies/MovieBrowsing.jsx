@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import MovieCard from "./MovieCard";
 import MovieDetails from "./MovieDetails";
-import { safeMediaUrl } from "./media";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Cairo",
@@ -67,10 +66,7 @@ export default function MovieBrowsing({ onBookShowtime, initialView = "home", on
   if (view === "home") return (
     <>
       <section className="cinema-hero">
-        {safeMediaUrl(showing?.posterUrl) && (
-          <img key={showing.posterUrl} className="cinema-hero-poster" src={safeMediaUrl(showing.posterUrl)} alt=""
-            onError={(event) => { event.currentTarget.hidden = true; }} />
-        )}
+        <img className="cinema-hero-artwork" src="/cnc-cinema-banner.jpg" alt="" fetchPriority="high" />
         <div className="cinema-container cinema-hero-inner">
           <h1>{showing?.title ?? "Cairo National Cinema"}</h1>
           {showing?.description && <p>{showing.description}</p>}
@@ -114,20 +110,13 @@ export default function MovieBrowsing({ onBookShowtime, initialView = "home", on
         </div>
         {listingMessage}
         {current?.movies && (movies.length ? (
-          <div className="movie-grid">
-            {movies.slice(0, 4).map((movie) => (
+          <div className="movie-grid" style={{ "--featured-columns": Math.min(6, movies.length) }}>
+            {movies.slice(0, 6).map((movie) => (
               <MovieCard key={movie.id} movie={movie} onOpenMovie={openMovie} />
             ))}
           </div>
         ) : (
-          <>
-            <p>No movies are showing yet.</p>
-            <div className="movie-grid" aria-hidden="true">
-              {Array.from({ length: 4 }, (_, index) => (
-                <div className="movie-poster movie-poster-placeholder" key={index}><span>CNC</span></div>
-              ))}
-            </div>
-          </>
+          <p className="empty-state">No movies are showing yet.</p>
         ))}
       </section>
     </>
@@ -153,7 +142,7 @@ export default function MovieBrowsing({ onBookShowtime, initialView = "home", on
             <MovieCard key={movie.id} movie={movie} onOpenMovie={(id) => openMovie(id, date)} />
           ))}
         </div>
-      ) : <p>{movies.length ? "No movies match these filters." : "No movies are showing yet."}</p>)}
+      ) : <p className="empty-state">{movies.length ? "No movies match these filters." : "No movies are showing yet."}</p>)}
     </section>
   );
 }

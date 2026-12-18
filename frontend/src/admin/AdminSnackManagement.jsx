@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import TableRegion from "../components/TableRegion";
+import StatusBadge from "../components/StatusBadge";
 
 const EMPTY_FORM = {
   name: "",
@@ -25,6 +27,7 @@ export default function AdminSnackManagement({ token }) {
   const [orders, setOrders] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
+  const editorInput = useRef(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -150,6 +153,7 @@ export default function AdminSnackManagement({ token }) {
   }
 
   function handleEdit(snack) {
+    editorInput.current?.focus();
     setEditingId(snack.id);
 
     setForm({
@@ -208,9 +212,10 @@ export default function AdminSnackManagement({ token }) {
   }
 
   return (
-    <main>
-      <h1>Admin Snack Management</h1>
-      <p>Manage snacks, prices, inventory, and snack orders.</p>
+    <section className="admin-catalog-management">
+      <header className="admin-page-heading">
+        <div><h1>Snack Management</h1><p>Manage the menu, stock, and snack orders.</p></div>
+      </header>
 
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
@@ -218,167 +223,178 @@ export default function AdminSnackManagement({ token }) {
       <section>
         <h2>{editingId ? "Edit Snack" : "Add New Snack"}</h2>
 
-        <form onSubmit={handleSubmit}>
-          <label htmlFor="name">Snack Name *</label>
-          <input
-            id="name"
-            name="name"
-            value={form.name}
-            onChange={handleChange}
-            required
-          />
-
-          <label htmlFor="description">Description</label>
-          <textarea
-            id="description"
-            name="description"
-            value={form.description}
-            onChange={handleChange}
-          />
-
-          <label htmlFor="imageUrl">Image URL</label>
-          <input
-            id="imageUrl"
-            name="imageUrl"
-            type="url"
-            value={form.imageUrl}
-            onChange={handleChange}
-          />
-
-          <label htmlFor="price">Price *</label>
-          <input
-            id="price"
-            name="price"
-            type="number"
-            min="0"
-            step="0.01"
-            value={form.price}
-            onChange={handleChange}
-            required
-          />
-
-          <label htmlFor="stockQuantity">Stock Quantity *</label>
-          <input
-            id="stockQuantity"
-            name="stockQuantity"
-            type="number"
-            min="0"
-            step="1"
-            value={form.stockQuantity}
-            onChange={handleChange}
-            required
-          />
-
-          <label>
+        <form className="admin-editor-grid" onSubmit={handleSubmit}>
+          <div className="admin-editor-field admin-editor-field-wide">
+            <label htmlFor="name">Snack Name *</label>
             <input
-              name="isAvailable"
-              type="checkbox"
-              checked={form.isAvailable}
+              id="name"
+              ref={editorInput}
+              name="name"
+              value={form.name}
+              onChange={handleChange}
+              required
+            />
+          </div>
+          <div className="admin-editor-field admin-editor-field-wide">
+            <label htmlFor="description">Description</label>
+            <textarea
+              id="description"
+              name="description"
+              value={form.description}
               onChange={handleChange}
             />
-            Available for ordering
-          </label>
-
-          <button type="submit" disabled={saving}>
-            {saving ? "Saving..." : editingId ? "Save Changes" : "Add Snack"}
-          </button>
-
-          {editingId && (
-            <button type="button" onClick={resetForm} disabled={saving}>
-              Cancel Edit
+          </div>
+          <div className="admin-editor-field admin-editor-field-wide">
+            <label htmlFor="imageUrl">Image URL</label>
+            <input
+              id="imageUrl"
+              name="imageUrl"
+              type="url"
+              value={form.imageUrl}
+              onChange={handleChange}
+            />
+          </div>
+          <div className="admin-editor-field">
+            <label htmlFor="price">Price *</label>
+            <input
+              id="price"
+              name="price"
+              type="number"
+              min="0"
+              step="0.01"
+              value={form.price}
+              onChange={handleChange}
+              required
+            />
+          </div>
+          <div className="admin-editor-field">
+            <label htmlFor="stockQuantity">Stock Quantity *</label>
+            <input
+              id="stockQuantity"
+              name="stockQuantity"
+              type="number"
+              min="0"
+              step="1"
+              value={form.stockQuantity}
+              onChange={handleChange}
+              required
+            />
+          </div>
+          <div className="admin-editor-field admin-editor-field-wide">
+            <label>
+              <input
+                name="isAvailable"
+                type="checkbox"
+                checked={form.isAvailable}
+                onChange={handleChange}
+              />
+              Available for ordering
+            </label>
+          </div>
+          <div className="admin-editor-actions">
+            <button type="submit" disabled={saving}>
+              {saving ? "Saving..." : editingId ? "Save Changes" : "Add Snack"}
             </button>
-          )}
+
+            {editingId && (
+              <button type="button" onClick={resetForm} disabled={saving}>
+                Cancel Edit
+              </button>
+            )}
+          </div>
         </form>
       </section>
 
-      <section>
-        <h2>All Snacks ({snacks.length})</h2>
+      <div className="admin-catalog-lists">
+        <section>
+          <h2>All Snacks ({snacks.length})</h2>
 
-        {snacks.length === 0 ? (
-          <p>No snacks found. Add your first snack above.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Price</th>
-                <th>Stock</th>
-                <th>Availability</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {snacks.map((snack) => (
-                <tr key={snack.id}>
-                  <td>{snack.name}</td>
-                  <td>{Number(snack.price).toFixed(2)}</td>
-                  <td>{snack.stockQuantity}</td>
-                  <td>{snack.isAvailable ? "Available" : "Unavailable"}</td>
-                  <td>
-                    <button type="button" onClick={() => handleEdit(snack)}>
-                      Edit
-                    </button>
-
-                    <button type="button" onClick={() => handleDelete(snack)}>
-                      Delete
-                    </button>
-                  </td>
+          {snacks.length === 0 ? (
+            <p>No snacks found. Add your first snack above.</p>
+          ) : (
+            <TableRegion label="Snack inventory"><table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Price</th>
+                  <th>Stock</th>
+                  <th>Availability</th>
+                  <th>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+              </thead>
 
-      <section>
-        <h2>Snack Orders ({orders.length})</h2>
+              <tbody>
+                {snacks.map((snack) => (
+                  <tr key={snack.id}>
+                    <td>{snack.name}</td>
+                    <td className="table-amount">{Number(snack.price).toFixed(2)}</td>
+                    <td>{snack.stockQuantity}</td>
+                    <td><StatusBadge status={snack.isAvailable ? "Available" : "Unavailable"} /></td>
+                    <td><div className="admin-row-actions">
+                      <button type="button" onClick={() => handleEdit(snack)}>
+                        Edit
+                      </button>
 
-        {orders.length === 0 ? (
-          <p>No snack orders found.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Order ID</th>
-                <th>Items</th>
-                <th>Total</th>
-                <th>Status</th>
-                <th>Update Status</th>
-              </tr>
-            </thead>
+                      <button type="button" className="admin-danger" onClick={() => handleDelete(snack)}>
+                        Delete
+                      </button>
+                    </div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></TableRegion>
+          )}
+        </section>
 
-            <tbody>
-              {orders.map((order) => (
-                <tr key={order.id}>
-                  <td>{order.id}</td>
-                  <td>
-                    {order.items
-                      .map((item) => `${item.snack.name} x ${item.quantity}`)
-                      .join(", ")}
-                  </td>
-                  <td>{Number(order.totalAmount).toFixed(2)}</td>
-                  <td>{order.status}</td>
-                  <td>
-                    <select
-                      value={order.status}
-                      onChange={(event) =>
-                        handleOrderStatus(order.id, event.target.value)
-                      }
-                    >
-                      {ORDER_STATUSES.map((status) => (
-                        <option key={status} value={status}>
-                          {status.replaceAll("_", " ")}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
+        <section>
+          <h2>Snack Orders ({orders.length})</h2>
+
+          {orders.length === 0 ? (
+            <p>No snack orders found.</p>
+          ) : (
+            <TableRegion label="Snack orders"><table>
+              <thead>
+                <tr>
+                  <th>Order ID</th>
+                  <th>Items</th>
+                  <th>Total</th>
+                  <th>Status</th>
+                  <th>Update Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-    </main>
+              </thead>
+
+              <tbody>
+                {orders.map((order) => (
+                  <tr key={order.id}>
+                    <td><span className="table-reference" title={order.id}>{order.id}</span></td>
+                    <td>
+                      {order.items
+                        .map((item) => `${item.snack.name} x ${item.quantity}`)
+                        .join(", ")}
+                    </td>
+                    <td>{Number(order.totalAmount).toFixed(2)}</td>
+                    <td><StatusBadge status={order.status} /></td>
+                    <td>
+                      <select
+                        value={order.status}
+                        onChange={(event) =>
+                          handleOrderStatus(order.id, event.target.value)
+                        }
+                      >
+                        {ORDER_STATUSES.map((status) => (
+                          <option key={status} value={status}>
+                            {status.replaceAll("_", " ")}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></TableRegion>
+          )}
+        </section>
+      </div>
+    </section>
   );
 }

@@ -100,7 +100,7 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
   }
 
   return (
-    <section aria-labelledby={headingId}>
+    <section className="snack-order" aria-labelledby={headingId}>
       <h2 id={headingId}>Add snacks and drinks</h2>
       <p>Optional. Stock is confirmed at checkout.</p>
       {menu.length === 0 ? <p>No snacks are available right now.</p> : (
@@ -108,27 +108,33 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
           <fieldset disabled={saving}>
             <legend>Snack menu</legend>
             {menu.map((snack) => (
-              <div key={snack.id}>
-                <h3>{snack.name}</h3>
-                {snack.description && <p>{snack.description}</p>}
-                <p>{currency.format(Number(snack.price))}</p>
-                <label>
-                  Quantity for {snack.name}
+              <div key={snack.id} className="snack-order-item">
+                <div>
+                  <h3>{snack.name}</h3>
+                  {snack.description && <p>{snack.description}</p>}
+                  <strong>{currency.format(Number(snack.price))}</strong>
+                </div>
+                <div className="snack-order-quantity">
+                  <label>
+                    Quantity
                   <input
                     type="number"
                     min="0"
                     max={snack.stockQuantity}
                     step="1"
+                    aria-label={"Quantity for " + snack.name}
                     value={quantities[snack.id] ?? 0}
                     onChange={(event) =>
                       setQuantities({ ...quantities, [snack.id]: event.target.value })}
                   />
-                </label>
-                {Number(quantities[snack.id]) > 0 && (
-                  <button type="button" onClick={() => setQuantities({ ...quantities, [snack.id]: 0 })}>
-                    Remove {snack.name}
-                  </button>
-                )}
+                  </label>
+                  {Number(quantities[snack.id]) > 0 && (
+                    <button type="button" className="nav-secondary" aria-label={"Remove " + snack.name}
+                      onClick={() => setQuantities({ ...quantities, [snack.id]: 0 })}>
+                      Remove
+                    </button>
+                  )}
+                </div>
                 {snack.stockQuantity === 0 && <p>Unavailable. Remove this item before saving.</p>}
               </div>
             ))}
@@ -136,8 +142,10 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
           </fieldset>
         </form>
       )}
-      <p>Snack subtotal: {currency.format(subtotal)}</p>
-      <p>Estimated booking total: {currency.format(total)}</p>
+      <dl className="snack-order-totals">
+        <dt>Snack subtotal</dt><dd>{currency.format(subtotal)}</dd>
+        <dt>Estimated booking total</dt><dd>{currency.format(total)}</dd>
+      </dl>
       {message && <p role={message.error ? "alert" : "status"}>{message.text}</p>}
     </section>
   );

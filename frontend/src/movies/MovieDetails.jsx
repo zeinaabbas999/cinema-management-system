@@ -62,6 +62,12 @@ export default function MovieDetails({ movieId, initialDate, onBack, onBookShowt
   const selectedDay = dates.has(day) ? day : dates.keys().next().value;
   const showtimes = dates.get(selectedDay) ?? [];
   const selectedShowtime = showtimes.find((showtime) => showtime.id === showtimeId);
+  const showtimesByHall = new Map();
+  for (const showtime of showtimes) {
+    const hallName = showtime.hall.name;
+    if (!showtimesByHall.has(hallName)) showtimesByHall.set(hallName, []);
+    showtimesByHall.get(hallName).push(showtime);
+  }
 
   function bookTickets() {
     if (onBookShowtime) {
@@ -78,55 +84,60 @@ export default function MovieDetails({ movieId, initialDate, onBack, onBookShowt
   return (
     <section className="cinema-container movie-detail-page">
       <button type="button" onClick={onBack}>Back to movies</button>
-      <div className="movie-detail-intro">
-        {poster && <img src={poster} alt="" width="190" />}
-        <div>
-          <h1>{movie.title}</h1>
-          <p>{[movie.genre, movie.durationMin + " min", movie.language, movie.ageRating]
-            .filter(Boolean).join(" · ")}</p>
-          {movie.description && <p>{movie.description}</p>}
-        </div>
-      </div>
-      <h2>Showtimes</h2>
-      {showtimes.length === 0 ? (
-        <p>No upcoming showtimes for this movie.</p>
-      ) : (
-        <>
-          <label htmlFor="showtime-date">Date</label>
-          <select id="showtime-date" value={selectedDay} onChange={(event) => {
-            setDay(event.target.value);
-            setShowtimeId("");
-            setBookingSelection("");
-          }}>
-            {Array.from(dates.keys(), (date) => <option key={date} value={date}>{dateLabel.format(new Date(date))}</option>)}
-          </select>
-          <fieldset>
-            <legend>Select a showtime (Cairo time)</legend>
-            {showtimes.map((showtime) => (
-              <p key={showtime.id}>
-                <label>
-                  <input
-                    type="radio"
-                    name="showtime"
-                    value={showtime.id}
-                    checked={showtimeId === showtime.id}
-                    onChange={() => {
-                      setShowtimeId(showtime.id);
-                      setBookingSelection("");
-                    }}
-                  />
-                  {timeLabel.format(new Date(showtime.startTime))} · {showtime.hall.name}
-                  {" · "}{priceLabel.format(Number(showtime.basePrice))}
-                </label>
-              </p>
-            ))}
-          </fieldset>
-          <button type="button" disabled={!selectedShowtime} onClick={bookTickets}>
-            Book tickets
-          </button>
-          {bookingSelection && <p role="status">{bookingSelection}</p>}
-        </>
-      )}
+      {poster && <img className="movie-detail-poster" src={poster} alt="" width="190" />}
+      <header className="movie-detail-intro">
+        <h1>{movie.title}</h1>
+        <p className="movie-detail-meta">{[movie.genre, movie.durationMin + " min", movie.language, movie.ageRating]
+          .filter(Boolean).join(" · ")}</p>
+        {movie.description && <p>{movie.description}</p>}
+      </header>
+      <section className="movie-showtimes" aria-labelledby="showtimes-heading">
+        <h2 id="showtimes-heading">Showtimes</h2>
+        {showtimes.length === 0 ? <p>No upcoming showtimes for this movie.</p> : (
+          <>
+            <div className="showtime-date">
+              <label htmlFor="showtime-date">Date</label>
+              <select id="showtime-date" value={selectedDay} onChange={(event) => {
+                setDay(event.target.value);
+                setShowtimeId("");
+                setBookingSelection("");
+              }}>
+                {Array.from(dates.keys(), (date) => <option key={date} value={date}>{dateLabel.format(new Date(date))}</option>)}
+              </select>
+            </div>
+            <fieldset className="showtime-options">
+              <legend>Select a showtime (Cairo time)</legend>
+              {Array.from(showtimesByHall, ([hallName, hallShowtimes]) => (
+                <section key={hallName} className="showtime-hall" aria-label={hallName}>
+                  <h3>{hallName}</h3>
+                  <div className="showtime-slots">
+                    {hallShowtimes.map((showtime) => (
+                      <label key={showtime.id} className="showtime-slot">
+                        <input type="radio" name="showtime" value={showtime.id}
+                          checked={showtimeId === showtime.id}
+                          aria-label={`${timeLabel.format(new Date(showtime.startTime))}, ${hallName}, ${priceLabel.format(Number(showtime.basePrice))}`}
+                          onChange={() => {
+                            setShowtimeId(showtime.id);
+                            setBookingSelection("");
+                          }} />
+                        <span>
+                          <strong>{timeLabel.format(new Date(showtime.startTime))}</strong>
+                          <small>{priceLabel.format(Number(showtime.basePrice))}</small>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </fieldset>
+            <div className="customer-actions">
+              <button type="button" disabled={!selectedShowtime} onClick={bookTickets}>Book tickets</button>
+              {selectedShowtime && <span className="showtime-choice">{selectedShowtime.hall.name} · {timeLabel.format(new Date(selectedShowtime.startTime))}</span>}
+            </div>
+            {bookingSelection && <p role="status">{bookingSelection}</p>}
+          </>
+        )}
+      </section>
     </section>
   );
 }

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import TableRegion from "../components/TableRegion";
+import StatusBadge from "../components/StatusBadge";
 
 const roles = ["CUSTOMER", "STAFF", "ADMIN"];
 
@@ -75,7 +77,7 @@ function UserManagement({ token }) {
       {data && (
         <>
           {data.users.length ? (
-            <table>
+            <TableRegion label="Users"><table>
               <thead><tr>
                 {["Name", "Email", "Role", "Status", "Actions"].map((column) => (
                   <th scope="col" key={column}>{column}</th>
@@ -87,7 +89,7 @@ function UserManagement({ token }) {
                     <td>{user.name}</td>
                     <td>{user.email}</td>
                     <td>{user.role}</td>
-                    <td>{user.isActive ? "Active" : "Inactive"}</td>
+                    <td><StatusBadge status={user.isActive ? "Active" : "Inactive"} /></td>
                     <td>{user.id === data.currentUserId ? "Your account" : (
                       <button type="button" disabled={Boolean(editing)} onClick={() => {
                         setEditing(user);
@@ -97,13 +99,15 @@ function UserManagement({ token }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></TableRegion>
           ) : <p>No matching users.</p>}
-          <button type="button" disabled={Boolean(editing) || data.page <= 1}
-            onClick={() => setQuery({ ...query, page: data.page - 1 })}>Previous</button>
-          <span> Page {data.page} of {Math.max(1, Math.ceil(data.total / data.pageSize))} </span>
-          <button type="button" disabled={Boolean(editing) || data.page * data.pageSize >= data.total}
-            onClick={() => setQuery({ ...query, page: data.page + 1 })}>Next</button>
+          <nav className="admin-pagination" aria-label="User pages">
+            <button type="button" disabled={Boolean(editing) || data.page <= 1}
+              onClick={() => setQuery({ ...query, page: data.page - 1 })}>Previous</button>
+            <span>Page {data.page} of {Math.max(1, Math.ceil(data.total / data.pageSize))}</span>
+            <button type="button" disabled={Boolean(editing) || data.page * data.pageSize >= data.total}
+              onClick={() => setQuery({ ...query, page: data.page + 1 })}>Next</button>
+          </nav>
         </>
       )}
       {editing && (
