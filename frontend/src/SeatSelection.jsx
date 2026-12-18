@@ -142,68 +142,88 @@ function SeatSelectionContent({ showtimeId, token, onBack, onBookingCreated, pre
       )}
       {data && (
         <>
-          <h2>{data.showtime.movieTitle}</h2>
-          <p>{data.showtime.hallName}</p>
-          {data.showtime.startTime && (
-            <p>{showtimeLabel.format(new Date(data.showtime.startTime))}</p>
-          )}
-          <h2>Screen</h2>
-          {seats.length === 0 ? <p>No seats found for this showtime.</p> : (
-            <>
-              <table aria-label="Seat map">
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row}>
-                      <th scope="row">{row}</th>
-                      {seats.filter((seat) => seat.rowLabel === row).map((seat) => {
-                        const selected = selection.some((item) => item.id === seat.id);
-                        const label = seat.rowLabel + seat.seatNumber;
-                        return (
-                          <td key={seat.id}>
-                            <button
-                              type="button"
-                              disabled={!seat.available || submitting || Boolean(booking)}
-                              aria-pressed={selected}
-                              aria-label={`Seat ${label}, ${!seat.available ? "unavailable" : selected ? "selected" : "available"}`}
-                              onClick={() => toggleSeat(seat)}
-                            >
-                              {label}{selected ? " ✓" : !seat.available ? " ×" : ""}
-                            </button>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p>Legend: Available · ✓ Selected · × Unavailable</p>
-              {!seats.some((seat) => seat.available) && <p>No seats are currently available.</p>}
-            </>
-          )}
-          {!preview && token && showtimeId && seats.length > 0 && !seats.some((seat) => seat.available) && (
-            <WaitlistPanel showtimeId={showtimeId} showtimeLabel={data.showtime.movieTitle}
-              token={token} availableSeatsCount={0} />
-          )}
-          <h2>Booking Summary</h2>
-          <dl className="customer-details">
-            <dt>Selected seats</dt><dd>{selection.map((seat) => seat.rowLabel + seat.seatNumber).join(", ") || "None"}</dd>
-            <dt>Tickets</dt><dd>{selection.length}</dd>
-            <dt>Price per ticket</dt><dd>{priceLabel.format(Number(data.showtime.basePrice))}</dd>
-            <dt>Total</dt><dd><strong>{priceLabel.format(total)}</strong></dd>
-          </dl>
-          <button
-            type="button"
-            disabled={preview || !token || !selection.length || submitting || Boolean(booking)}
-            onClick={createBooking}
-          >
-            {submitting ? "Reserving…" : "Continue"}
-          </button>
-          {preview && <p>Preview mode cannot create reservations.</p>}
-          {!preview && !token && <p>Sign in to reserve seats.</p>}
-          {booking && (
-            <p role="status">Seats held until {showtimeLabel.format(new Date(booking.holdExpiresAt))}. Booking reference: {booking.id}</p>
-          )}
-          {bookingError && <p role="alert">{bookingError}</p>}
+          <header className="seat-showtime">
+            <h2>{data.showtime.movieTitle}</h2>
+            <p>
+              {data.showtime.hallName}
+              {data.showtime.startTime && <> · {showtimeLabel.format(new Date(data.showtime.startTime))}</>}
+            </p>
+          </header>
+          <div className="seat-layout">
+            <div className="seat-auditorium">
+              {seats.length === 0 ? <p>No seats found for this showtime.</p> : (
+                <>
+                  <div className="seat-map">
+                    <p className="seat-screen">Screen</p>
+                    <div className="seat-map-scroll" role="region" aria-label="Auditorium seating" tabIndex={0}>
+                      <table aria-label="Seat map">
+                        <tbody>
+                          {rows.map((row) => (
+                            <tr key={row}>
+                              <th scope="row">{row}</th>
+                              {seats.filter((seat) => seat.rowLabel === row).map((seat) => {
+                                const selected = selection.some((item) => item.id === seat.id);
+                                const label = seat.rowLabel + seat.seatNumber;
+                                const state = !seat.available ? "unavailable" : selected ? "selected" : "available";
+                                return (
+                                  <td key={seat.id}>
+                                    <button
+                                      type="button"
+                                      className="seat-button"
+                                      disabled={!seat.available || submitting || Boolean(booking)}
+                                      aria-pressed={selected}
+                                      aria-label={`Seat ${label}, ${state}`}
+                                      onClick={() => toggleSeat(seat)}
+                                    >
+                                      <span className="seat-chair" data-state={state} aria-hidden="true">
+                                        {seat.seatNumber}{selected ? " ✓" : !seat.available ? " ×" : ""}
+                                      </span>
+                                    </button>
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <ul className="seat-legend" aria-label="Seat legend">
+                      <li><span className="seat-chair" aria-hidden="true" />Available</li>
+                      <li><span className="seat-chair" data-state="selected" aria-hidden="true">✓</span>Selected</li>
+                      <li><span className="seat-chair" data-state="unavailable" aria-hidden="true">×</span>Unavailable</li>
+                    </ul>
+                  </div>
+                  {!seats.some((seat) => seat.available) && <p>No seats are currently available.</p>}
+                </>
+              )}
+              {!preview && token && showtimeId && seats.length > 0 && !seats.some((seat) => seat.available) && (
+                <WaitlistPanel showtimeId={showtimeId} showtimeLabel={data.showtime.movieTitle}
+                  token={token} availableSeatsCount={0} />
+              )}
+            </div>
+            <section className="seat-summary" aria-labelledby="seat-summary-heading">
+              <h2 id="seat-summary-heading">Booking Summary</h2>
+              <dl className="customer-details">
+                <dt>Selected seats</dt><dd>{selection.map((seat) => seat.rowLabel + seat.seatNumber).join(", ") || "None"}</dd>
+                <dt>Tickets</dt><dd>{selection.length}</dd>
+                <dt>Price per ticket</dt><dd>{priceLabel.format(Number(data.showtime.basePrice))}</dd>
+                <dt>Total</dt><dd><strong>{priceLabel.format(total)}</strong></dd>
+              </dl>
+              <button
+                type="button"
+                disabled={preview || !token || !selection.length || submitting || Boolean(booking)}
+                onClick={createBooking}
+              >
+                {submitting ? "Reserving…" : "Continue"}
+              </button>
+              {preview && <p>Preview mode cannot create reservations.</p>}
+              {!preview && !token && <p>Sign in to reserve seats.</p>}
+              {booking && (
+                <p role="status">Seats held until {showtimeLabel.format(new Date(booking.holdExpiresAt))}. Booking reference: {booking.id}</p>
+              )}
+              {bookingError && <p role="alert">{bookingError}</p>}
+            </section>
+          </div>
         </>
       )}
     </section>

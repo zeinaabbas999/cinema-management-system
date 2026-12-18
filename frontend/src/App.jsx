@@ -130,7 +130,7 @@ function App() {
       </section>
     );
   } else if (adminRoute) {
-    page = <section className="catalog-page">
+    page = <section className="cinema-container catalog-page">
       <h1>Admin access required</h1>
       <button type="button" onClick={() => navigate("/")}>Back to home</button>
     </section>;
@@ -142,30 +142,30 @@ function App() {
       onBack={() => navigate("/movies")} onBookShowtime={openSeats} />;
   } else if (seatRoute) {
     const movieId = params.get("movie");
-    page = <section className="seat-page">
-      {!token && <button type="button" onClick={() => requestLogin(location)}>Sign in to reserve seats</button>}
+    page = <section className="cinema-container seat-page">
+      {!token && <button type="button" className="seat-sign-in" onClick={() => requestLogin(location)}>Sign in to reserve seats</button>}
       <SeatSelection showtimeId={seatRoute[1]} token={token}
         onBack={() => navigate(movieId && /^[\w-]+$/.test(movieId) ? "/movies/" + movieId : "/movies")}
         onBookingCreated={(booking) => openCheckout(booking.id)} />
     </section>;
   } else if (checkoutRoute) {
-    page = <section className="checkout-page">
+    page = <section className="cinema-container checkout-page">
       <Checkout bookingId={checkoutRoute[1]} token={token} onBack={() => navigate("/movies")} />
     </section>;
   } else if (pathname === "/account") {
-    page = <section className="account-page">
+    page = <section className="cinema-container account-page">
       <CustomerAccount token={token} onProfileUpdated={(user) => setSession((active) =>
         active && { ...active, user }
       )} />
     </section>;
   } else if (pathname === "/snacks") {
-    page = <section className="snack-page">
+    page = <section className="cinema-container snack-page">
       <PublicSnackMenu token={token} onSignIn={() => requestLogin("/snacks")}
         onSelectSeats={(message) => navigate("/movies", message)}
         onOpenCheckout={openCheckout} />
     </section>;
   } else {
-    page = <section className="catalog-page">
+    page = <section className="cinema-container catalog-page">
       <h1>Page not found</h1>
       <button type="button" onClick={() => navigate("/")}>Back to home</button>
     </section>;
@@ -180,7 +180,7 @@ function App() {
       onSignupClick={() => navigate("/signup")}
       onLogout={logout}
     >
-      {notice && <p className="site-notice" role="status">{notice}</p>}
+      {notice && <p className="cinema-container site-notice" role="status">{notice}</p>}
       {page}
     </CustomerLayout>
   );

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import TableRegion from "../components/TableRegion";
+import StatusBadge from "../components/StatusBadge";
 
 const EMPTY_FORM = {
   title: "",
@@ -19,6 +21,7 @@ export default function AdminMovieManagement({ token }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [posterFile, setPosterFile] = useState(null);
   const [editingId, setEditingId] = useState(null);
+  const editorInput = useRef(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -152,6 +155,7 @@ export default function AdminMovieManagement({ token }) {
   }
 
   function handleEdit(movie) {
+    editorInput.current?.focus();
     setEditingId(movie.id);
     setForm({
       title: movie.title ?? "",
@@ -241,9 +245,10 @@ export default function AdminMovieManagement({ token }) {
   }
 
   return (
-    <main>
-      <h1>Admin Movie Management</h1>
-      <p>Add, edit, archive, restore, and manage cinema movies.</p>
+    <section className="admin-catalog-management">
+      <header className="admin-page-heading">
+        <div><h1>Movie Management</h1><p>Manage movies and their listing status.</p></div>
+      </header>
 
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
@@ -251,104 +256,116 @@ export default function AdminMovieManagement({ token }) {
       <section>
         <h2>{editingId ? "Edit Movie" : "Add New Movie"}</h2>
 
-        <form onSubmit={handleSubmit}>
-          <label htmlFor="title">Movie Title *</label>
-          <input
-            id="title"
-            name="title"
-            value={form.title}
-            onChange={handleChange}
-            required
-          />
+        <form className="admin-editor-grid" onSubmit={handleSubmit}>
+          <div className="admin-editor-field admin-editor-field-wide">
+            <label htmlFor="title">Movie Title *</label>
+            <input
+              id="title"
+              ref={editorInput}
+              name="title"
+              value={form.title}
+              onChange={handleChange}
+              required
+            />
+          </div>
+          <div className="admin-editor-field admin-editor-field-wide">
+            <label htmlFor="description">Description</label>
+            <textarea
+              id="description"
+              name="description"
+              value={form.description}
+              onChange={handleChange}
+            />
+          </div>
+          <div className="admin-editor-field">
+            <label htmlFor="durationMin">Duration (minutes) *</label>
+            <input
+              id="durationMin"
+              name="durationMin"
+              type="number"
+              min="1"
+              value={form.durationMin}
+              onChange={handleChange}
+              required
+            />
+          </div>
+          <div className="admin-editor-field">
+            <label htmlFor="genre">Genre</label>
+            <input
+              id="genre"
+              name="genre"
+              value={form.genre}
+              onChange={handleChange}
+            />
+          </div>
+          <div className="admin-editor-field">
+            <label htmlFor="language">Language</label>
+            <input
+              id="language"
+              name="language"
+              value={form.language}
+              onChange={handleChange}
+            />
+          </div>
+          <div className="admin-editor-field">
+            <label htmlFor="ageRating">Age Rating</label>
+            <input
+              id="ageRating"
+              name="ageRating"
+              value={form.ageRating}
+              onChange={handleChange}
+            />
+          </div>
+          <div className="admin-editor-field">
+            <label htmlFor="poster">Movie Poster</label>
+            <input
+              id="poster"
+              name="poster"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              onChange={(event) => setPosterFile(event.target.files?.[0] || null)}
+            />
 
-          <label htmlFor="description">Description</label>
-          <textarea
-            id="description"
-            name="description"
-            value={form.description}
-            onChange={handleChange}
-          />
+            {posterFile && <p>Selected: {posterFile.name}</p>}
 
-          <label htmlFor="durationMin">Duration (minutes) *</label>
-          <input
-            id="durationMin"
-            name="durationMin"
-            type="number"
-            min="1"
-            value={form.durationMin}
-            onChange={handleChange}
-            required
-          />
-
-          <label htmlFor="genre">Genre</label>
-          <input
-            id="genre"
-            name="genre"
-            value={form.genre}
-            onChange={handleChange}
-          />
-
-          <label htmlFor="language">Language</label>
-          <input
-            id="language"
-            name="language"
-            value={form.language}
-            onChange={handleChange}
-          />
-
-          <label htmlFor="ageRating">Age Rating</label>
-          <input
-            id="ageRating"
-            name="ageRating"
-            value={form.ageRating}
-            onChange={handleChange}
-          />
-
-          <label htmlFor="poster">Movie Poster</label>
-          <input
-            id="poster"
-            name="poster"
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            onChange={(event) => setPosterFile(event.target.files?.[0] || null)}
-          />
-
-          {posterFile && <p>Selected: {posterFile.name}</p>}
-
-          {!posterFile && form.posterUrl && (
-            <p>Current poster: {form.posterUrl}</p>
-          )}
-
-          <label htmlFor="trailerUrl">Trailer URL</label>
-          <input
-            id="trailerUrl"
-            name="trailerUrl"
-            type="url"
-            value={form.trailerUrl}
-            onChange={handleChange}
-          />
-
-          <label htmlFor="status">Movie Status</label>
-          <select
-            id="status"
-            name="status"
-            value={form.status}
-            onChange={handleChange}
-          >
-            <option value="COMING_SOON">Coming Soon</option>
-            <option value="NOW_SHOWING">Now Showing</option>
-            <option value="ARCHIVED">Archived</option>
-          </select>
-
-          <button type="submit" disabled={saving}>
-            {saving ? "Saving..." : editingId ? "Save Changes" : "Add Movie"}
-          </button>
-
-          {editingId && (
-            <button type="button" onClick={resetForm} disabled={saving}>
-              Cancel Edit
+            {!posterFile && form.posterUrl && (
+              <p>Current poster: {form.posterUrl}</p>
+            )}
+          </div>
+          <div className="admin-editor-field admin-editor-field-wide">
+            <label htmlFor="trailerUrl">Trailer URL</label>
+            <input
+              id="trailerUrl"
+              name="trailerUrl"
+              type="url"
+              value={form.trailerUrl}
+              onChange={handleChange}
+            />
+          </div>
+          <div className="admin-editor-field">
+            <label htmlFor="status">Movie Status</label>
+            <select
+              id="status"
+              name="status"
+              value={form.status}
+              onChange={handleChange}
+            >
+              <option value="COMING_SOON">Coming Soon</option>
+              <option value="NOW_SHOWING">Now Showing</option>
+              <option value="ARCHIVED">Archived</option>
+            </select>
+          </div>
+          <div className="admin-editor-actions">
+            <button type="submit" disabled={saving}>
+              {saving ? "Saving..." : editingId ? "Save Changes" : "Add Movie"}
             </button>
-          )}
+
+            {editingId && (
+              <button type="button" onClick={resetForm} disabled={saving}>
+                Cancel Edit
+              </button>
+            )}
+          </div>
         </form>
       </section>
 
@@ -358,7 +375,7 @@ export default function AdminMovieManagement({ token }) {
         {movies.length === 0 ? (
           <p>No movies found. Add your first movie above.</p>
         ) : (
-          <table>
+          <TableRegion label="Movies"><table>
             <thead>
               <tr>
                 <th>Poster</th>
@@ -378,12 +395,7 @@ export default function AdminMovieManagement({ token }) {
                       <img
                         src={movie.posterUrl}
                         alt={`${movie.title} poster`}
-                        style={{
-                          width: "80px",
-                          height: "110px",
-                          objectFit: "cover",
-                          borderRadius: "6px",
-                        }}
+                        className="table-poster"
                       />
                     ) : (
                       "No poster"
@@ -391,10 +403,10 @@ export default function AdminMovieManagement({ token }) {
                   </td>
 
                   <td>{movie.title}</td>
-                  <td>{movie.durationMin} min</td>
+                  <td className="table-amount">{movie.durationMin} min</td>
                   <td>{movie.genre || "—"}</td>
-                  <td>{movie.status.replaceAll("_", " ")}</td>
-                  <td>
+                  <td><StatusBadge status={movie.status} /></td>
+                  <td><div className="admin-row-actions">
                     <button type="button" onClick={() => handleEdit(movie)}>
                       Edit
                     </button>
@@ -415,16 +427,16 @@ export default function AdminMovieManagement({ token }) {
                       </button>
                     )}
 
-                    <button type="button" onClick={() => handleDelete(movie)}>
+                    <button type="button" className="admin-danger" onClick={() => handleDelete(movie)}>
                       Delete
                     </button>
-                  </td>
+                  </div></td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></TableRegion>
         )}
       </section>
-    </main>
+    </section>
   );
 }

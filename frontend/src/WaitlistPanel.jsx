@@ -119,7 +119,7 @@ function WaitlistContent({ token, showtimeId, showtimeLabel, full, onUpdated }) 
   }
 
   return (
-    <section>
+    <section className="waitlist">
       <h2>Waitlist{showtimeLabel ? " — " + showtimeLabel : ""}</h2>
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
@@ -162,14 +162,15 @@ function WaitlistContent({ token, showtimeId, showtimeLabel, full, onUpdated }) 
                   <input type="number" min={1} max={10} step={1} required value={seatCount}
                     onChange={(event) => setSeatCount(event.target.value)} />
                 </label>
-                <label htmlFor={seatTypeId}>Preferred seat type</label>
-                <select id={seatTypeId} value={preferredSeatType}
-                  onChange={(event) => setPreferredSeatType(event.target.value)}>
-                  <option value="">Any seat type</option>
-                  {Object.entries(seatTypes).map(([value, label]) => (
-                    <option key={value} value={value}>{label}</option>
-                  ))}
-                </select>
+                <label htmlFor={seatTypeId}>Preferred seat type
+                  <select id={seatTypeId} value={preferredSeatType}
+                    onChange={(event) => setPreferredSeatType(event.target.value)}>
+                    <option value="">Any seat type</option>
+                    {Object.entries(seatTypes).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </label>
                 <button type="submit">{busy ? "Joining…" : "Join waitlist"}</button>
               </fieldset>
             </form>
