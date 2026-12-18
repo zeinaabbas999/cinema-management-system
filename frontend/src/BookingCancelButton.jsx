@@ -100,7 +100,7 @@ export default function BookingCancelButton({ booking, token, onCancelled }) {
           <ul>
             <li>You can cancel at least 24 hours before the scheduled showtime.</li>
             <li>Confirming cancellation releases your seats.</li>
-            <li>For paid bookings, the demo simulates a refund to your original payment method. The demo policy allows up to two days.</li>
+            <li>If a simulated payment succeeded, it will be marked as refunded. No money is returned.</li>
           </ul>
           <div className="customer-actions">
             <button type="button" className="nav-secondary" disabled={submitting} onClick={() => setShowPanel(false)}>Keep booking</button>

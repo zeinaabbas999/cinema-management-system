@@ -4,7 +4,7 @@ const pages = [
   ["/snacks", "Snacks & Drinks"],
 ];
 
-function NavLink({ to, onNavigate, ...props }) {
+export function NavLink({ to, onNavigate, ...props }) {
   function follow(event) {
     if (!onNavigate || event.defaultPrevented || event.button !== 0 ||
       event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
