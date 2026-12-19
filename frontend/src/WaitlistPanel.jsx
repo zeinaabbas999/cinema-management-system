@@ -180,3 +180,38 @@ function WaitlistContent({ token, showtimeId, showtimeLabel, full, onUpdated }) 
     </section>
   );
 }
+<p>Status: {entry.status === "OFFERED" ? "Offered" : "Waiting"}</p>
+{entry.activeOffer?.status === "PENDING" && (
+  <div>
+    <p>
+      Offered seats:{" "}
+      {entry.activeOffer.seats
+        .map((s) => `${s.rowLabel}${s.seatNumber} (${seatTypes[s.type] ?? s.type})`)
+        .join(", ")}
+    </p>
+    <p>
+      Expires: {dateFormat.format(new Date(entry.activeOffer.expiresAt))} (Cairo time)
+    </p>
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() =>
+        changeWaitlist(
+          "/offers/" + encodeURIComponent(entry.activeOffer.id) + "/accept",
+          { method: "POST" }
+        )
+      }
+    >
+      {busy ? "Accepting…" : "Accept Offer"}
+    </button>
+  </div>
+)}
+<button
+  type="button"
+  disabled={busy}
+  onClick={() =>
+    changeWaitlist("/" + encodeURIComponent(entry.id), { method: "DELETE" })
+  }
+>
+  Leave waitlist
+</button>

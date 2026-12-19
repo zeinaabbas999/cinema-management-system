@@ -447,3 +447,127 @@ waitlist.delete("/:id", requireAuth, requireCustomer, async (req, res) => {
 });
 
 module.exports = waitlist;
+/**
+ * POST /api/waitlist/offers/:offerId/accept
+ * Accepts a pending waitlist offer inside a transaction: verifies ownership
+ * and expiry, marks the offer ACCEPTED and entry FULFILLED, and converts
+ * its OFFERED seat allocations into HELD allocations.
+ */
+waitlist.post(
+  "/offers/:offerId/accept",
+  requireAuth,
+  requireCustomer,
+  async (req, res) => {
+    const offerId =
+      typeof req.params.offerId === "string" ? req.params.offerId.trim() : "";
+
+    if (!offerId) {
+      return res.status(400).json({ message: "Invalid offer ID." });
+    }
+
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const now = new Date();
+        const offer = await tx.waitlistOffer.findUnique({
+          where: { id: offerId },
+          include: {
+            waitlistEntry: true,
+            allocations: {
+              include: {
+                seat: {
+                  select: {
+                    id: true,
+                    rowLabel: true,
+                    seatNumber: true,
+                    type: true,
+                  },
+                },
+              },
+            },
+          },
+        });
+
+        if (!offer) {
+          throw new WaitlistError(404, "Waitlist offer not found.");
+        }
+
+        if (offer.waitlistEntry.userId !== req.user.id) {
+          throw new WaitlistError(
+            403,
+            "You can only accept your own waitlist offers."
+          );
+        }
+
+        if (offer.status !== "PENDING") {
+          throw new WaitlistError(
+            409,
+            `This offer is no longer pending (status: ${offer.status}).`
+          );
+        }
+
+        if (offer.expiresAt <= now) {
+          await expireStaleOffersForShowtime(
+            tx,
+            offer.waitlistEntry.showtimeId,
+            now
+          );
+          await matchWaitlistForShowtime(tx, offer.waitlistEntry.showtimeId);
+          throw new WaitlistError(
+            409,
+            "This waitlist offer has expired. The seats have been released."
+          );
+        }
+
+        const offeredAllocations = offer.allocations.filter(
+          (a) => a.status === "OFFERED"
+        );
+        if (offeredAllocations.length === 0) {
+          throw new WaitlistError(
+            409,
+            "No offered seats are available for this offer."
+          );
+        }
+
+        const acceptedOffer = await tx.waitlistOffer.updateMany({
+          where: { id: offer.id, status: "PENDING" },
+          data: { status: "ACCEPTED", respondedAt: now },
+        });
+
+        if (acceptedOffer.count !== 1) {
+          throw new WaitlistError(409, "This offer was already updated.");
+        }
+
+        await tx.waitlistEntry.update({
+          where: { id: offer.waitlistEntryId },
+          data: { status: "FULFILLED" },
+        });
+
+        const holdExpiresAt = new Date(now.getTime() + 10 * 60 * 1000);
+        await tx.seatAllocation.updateMany({
+          where: { waitlistOfferId: offer.id, status: "OFFERED" },
+          data: { status: "HELD", expiresAt: holdExpiresAt },
+        });
+
+        return {
+          offerId: offer.id,
+          showtimeId: offer.waitlistEntry.showtimeId,
+          holdExpiresAt,
+          seats: offeredAllocations.map((a) => a.seat),
+        };
+      });
+
+      return res.json({
+        message: "Offer accepted. Your seats are now temporarily held.",
+        ...result,
+      });
+    } catch (error) {
+      if (error instanceof WaitlistError) {
+        return res.status(error.status).json({ message: error.message });
+      }
+      console.error("Accept waitlist offer failed:", error.code ?? error.name);
+      return res
+        .status(500)
+        .json({ message: "Could not accept the waitlist offer." });
+    }
+  }
+);
