@@ -446,7 +446,6 @@ waitlist.delete("/:id", requireAuth, requireCustomer, async (req, res) => {
   }
 });
 
-module.exports = waitlist;
 /**
  * POST /api/waitlist/offers/:offerId/accept
  * Accepts a pending waitlist offer inside a transaction: verifies ownership
@@ -512,10 +511,11 @@ waitlist.post(
             now
           );
           await matchWaitlistForShowtime(tx, offer.waitlistEntry.showtimeId);
-          throw new WaitlistError(
-            409,
-            "This waitlist offer has expired. The seats have been released."
-          );
+          return {
+            expired: true,
+            status: 409,
+            message: "This waitlist offer has expired. The seats have been released.",
+          };
         }
 
         const offeredAllocations = offer.allocations.filter(
@@ -556,6 +556,10 @@ waitlist.post(
         };
       });
 
+      if (result.expired) {
+        return res.status(result.status).json({ message: result.message });
+      }
+
       return res.json({
         message: "Offer accepted. Your seats are now temporarily held.",
         ...result,
@@ -571,3 +575,4 @@ waitlist.post(
     }
   }
 );
+module.exports = waitlist;
