@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { safeMediaUrl } from "../movies/media";
+import SnackSizeSelect from "./SnackSizeSelect";
+import { groupSnacks, selectedSnack, snackPhoto } from "./snackCatalog";
 
 const currency = new Intl.NumberFormat("en-EG", { style: "currency", currency: "EGP" });
 const bookingMessage = "Choose a movie and reserve your seats first. You can add snacks at checkout.";
@@ -23,6 +24,7 @@ function SnackMenu({ token, onSignIn, onSelectSeats, onOpenCheckout }) {
   const [adding, setAdding] = useState("");
   const [error, setError] = useState("");
   const [cart, setCart] = useState(null);
+  const [sizes, setSizes] = useState({});
 
   useEffect(() => {
     const controller = new AbortController();
@@ -103,15 +105,22 @@ function SnackMenu({ token, onSignIn, onSelectSeats, onOpenCheckout }) {
       )}
       {menu?.catalog && (menu.catalog.length ? (
         <ul className="snack-menu">
-          {menu.catalog.map((snack) => {
-            const image = safeMediaUrl(snack.imageUrl);
+          {groupSnacks(menu.catalog).map((group) => {
+            const snack = selectedSnack(group, sizes[group.key]);
+            const image = snackPhoto(group, snack.imageUrl);
             return (
-              <li key={snack.id}>
+              <li key={group.key}>
                 <article>
                   {image && <img src={image} alt="" width="160" loading="lazy" />}
-                  <h2>{snack.name}</h2>
-                  {snack.description && <p>{snack.description}</p>}
-                  <p>{currency.format(Number(snack.price))}</p>
+                  <div className="snack-menu-copy">
+                    <h2>{group.name}</h2>
+                    {snack.description && <p>{snack.description}</p>}
+                  </div>
+                  {group.isPopcorn && (
+                    <SnackSizeSelect group={group} value={snack.id} disabled={Boolean(adding)}
+                      onChange={(id) => setSizes((current) => ({ ...current, [group.key]: id }))} />
+                  )}
+                  <strong>{currency.format(Number(snack.price))}</strong>
                   <button
                     type="button"
                     aria-label={"Add " + snack.name + " to cart"}
