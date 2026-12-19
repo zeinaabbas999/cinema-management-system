@@ -11,9 +11,24 @@ const halls = [
 ];
 
 const snacks = [
-  { slug: "salted-popcorn", name: "Salted Popcorn", description: "Freshly popped popcorn tossed with salt.", price: "65.00" },
-  { slug: "cola", name: "Cola", description: "Chilled Coca-Cola.", price: "35.00" },
-];
+  ["salted-popcorn-small", "Salted Popcorn (Small)", "Freshly popped popcorn tossed with salt.", "50.00", "salted-popcorn"],
+  ["salted-popcorn", "Salted Popcorn (Medium)", "Freshly popped popcorn tossed with salt.", "65.00", "salted-popcorn"],
+  ["salted-popcorn-large", "Salted Popcorn (Large)", "Freshly popped popcorn tossed with salt.", "80.00", "salted-popcorn"],
+  ["caramel-popcorn-small", "Caramel Popcorn (Small)", "Crunchy popcorn coated in caramel.", "60.00", "salted-popcorn"],
+  ["caramel-popcorn-medium", "Caramel Popcorn (Medium)", "Crunchy popcorn coated in caramel.", "75.00", "salted-popcorn"],
+  ["caramel-popcorn-large", "Caramel Popcorn (Large)", "Crunchy popcorn coated in caramel.", "90.00", "salted-popcorn"],
+  ["cheese-popcorn-small", "Cheese Popcorn (Small)", "Fresh popcorn tossed with cheese seasoning.", "60.00", "salted-popcorn"],
+  ["cheese-popcorn-medium", "Cheese Popcorn (Medium)", "Fresh popcorn tossed with cheese seasoning.", "75.00", "salted-popcorn"],
+  ["cheese-popcorn-large", "Cheese Popcorn (Large)", "Fresh popcorn tossed with cheese seasoning.", "90.00", "salted-popcorn"],
+  ["cola", "Cola", "Chilled Coca-Cola.", "35.00", "cola"],
+  ["sprite", "Sprite", "Chilled lemon-lime soda.", "35.00", "sprite"],
+  ["red-bull", "Red Bull", "Original Red Bull served chilled.", "55.00", "red-bull"],
+  ["nachos", "Nachos", "Tortilla chips served with cheese sauce and salsa.", "75.00", "nachos"],
+  ["blueberry-slushie", "Blueberry Slushie", "Frozen blueberry-flavored drink.", "45.00", "blueberry-slushie"],
+  ["raspberry-slushie", "Raspberry Slushie", "Frozen raspberry-flavored drink.", "45.00", "raspberry-slushie"],
+].map(([slug, name, description, price, image]) => ({
+  slug, name, description, price, imageUrl: image ? "/demo/snacks/" + image + ".png" : null,
+}));
 
 function demoId(key) {
   const hex = createHash("sha256").update("cnc-demo:" + key).digest("hex");
@@ -44,6 +59,9 @@ function demoSchedule(now) {
 }
 
 async function seed(db, now) {
+  const snackData = snacks.map(({ slug, ...snack }) => ({
+    ...snack, id: demoId("snack:" + slug), isAvailable: true, stockQuantity: 60,
+  }));
   const users = await Promise.all(["Admin", "Sarah", "Jana", "Sheraz", "Zeina"].map(async (name) => ({
     name, email: name.toLowerCase() + "@cnc-demo.example",
     role: name === "Admin" ? "ADMIN" : "CUSTOMER",
@@ -59,12 +77,20 @@ async function seed(db, now) {
       skipDuplicates: true,
     });
     await tx.snack.createMany({
-      data: snacks.map(({ slug, ...snack }) => ({
-        ...snack, id: demoId("snack:" + slug), isAvailable: true, stockQuantity: 60,
-        imageUrl: "/demo/snacks/" + slug + ".jpg",
-      })),
+      data: snackData,
       skipDuplicates: true,
     });
+    await tx.snack.updateMany({
+      where: { id: demoId("snack:salted-popcorn"), name: "Salted Popcorn" },
+      data: { name: "Salted Popcorn (Medium)" },
+    });
+    for (const { id, imageUrl } of snackData) {
+      if (!imageUrl) continue;
+      await tx.snack.updateMany({
+        where: { id, OR: [{ imageUrl: null }, { imageUrl: imageUrl.replace(/\.png$/, ".jpg") }] },
+        data: { imageUrl },
+      });
+    }
     for (const hall of halls) {
       const id = demoId("hall:" + hall.name);
       await tx.hall.upsert({
@@ -93,7 +119,7 @@ async function main() {
   const db = require("../db");
   try {
     await seed(db, new Date());
-    console.log("Demo seed ready: 9 movies, 27 showtimes, 4 halls, 650 seats, 2 snacks and 5 demo accounts.");
+    console.log(`Demo seed ready: ${movies.length} movies, ${movies.length * 3} showtimes, 4 halls, 650 seats, ${snacks.length} snacks and 5 demo accounts.`);
   } finally {
     await db.$disconnect();
   }

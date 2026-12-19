@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import SnackSizeSelect from "./SnackSizeSelect";
+import { groupSnacks, selectedSnack, snackPhoto } from "./snackCatalog";
 
 const currency = new Intl.NumberFormat("en-EG", { style: "currency", currency: "EGP" });
 
@@ -21,6 +23,7 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
   const saveRequest = useRef(null);
   const [result, setResult] = useState(null);
   const [quantities, setQuantities] = useState({});
+  const [sizes, setSizes] = useState({});
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
 
@@ -67,6 +70,10 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
   const subtotal = edited ? estimate : Number(result.data.snackSubtotal);
   const total = edited ? Number(ticketSubtotal) + subtotal : Number(result.data.estimatedTotal);
 
+  function changeQuantity(id, quantity) {
+    setQuantities((current) => ({ ...current, [id]: quantity }));
+  }
+
   async function save(event) {
     event.preventDefault();
     const controller = new AbortController();
@@ -107,37 +114,54 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
         <form onSubmit={save}>
           <fieldset disabled={saving}>
             <legend>Snack menu</legend>
-            {menu.map((snack) => (
-              <div key={snack.id} className="snack-order-item">
-                <div>
-                  <h3>{snack.name}</h3>
-                  {snack.description && <p>{snack.description}</p>}
-                  <strong>{currency.format(Number(snack.price))}</strong>
+            {groupSnacks(menu).map((group) => {
+              const snack = selectedSnack(group, sizes[group.key]);
+              const image = snackPhoto(group, snack.imageUrl);
+              const visibleOptions = [snack, ...group.options.filter(({ id }) =>
+                id !== snack.id && Number(quantities[id] || 0) !== 0)];
+              return (
+                <div key={group.key} className="snack-order-item">
+                  {image && <img src={image} alt="" width="48" loading="lazy" />}
+                  <div className="snack-order-info">
+                    <h3>{group.name}</h3>
+                    {snack.description && <p>{snack.description}</p>}
+                    <strong>{currency.format(Number(snack.price))}</strong>
+                  </div>
+                  <div className="snack-order-controls">
+                    {group.isPopcorn && (
+                      <SnackSizeSelect group={group} value={snack.id}
+                        onChange={(id) => setSizes((current) => ({ ...current, [group.key]: id }))} />
+                    )}
+                    <div className="snack-order-options">
+                      {visibleOptions.map((option) => (
+                        <div key={option.id}>
+                          {option.id !== snack.id && (
+                            <p>{option.size} · <strong>{currency.format(Number(option.price))}</strong></p>
+                          )}
+                          <div className="snack-order-quantity">
+                            <label>
+                              Quantity
+                              <input type="number" min="0" max={option.stockQuantity} step="1"
+                                aria-label={"Quantity for " + option.name}
+                                value={quantities[option.id] ?? 0}
+                                onChange={(event) => changeQuantity(option.id, event.target.value)}
+                              />
+                            </label>
+                            {Number(quantities[option.id]) > 0 && (
+                              <button type="button" className="nav-secondary" aria-label={"Remove " + option.name}
+                                onClick={() => changeQuantity(option.id, 0)}>
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                          {option.stockQuantity === 0 && <p>Unavailable. Remove this item before saving.</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-                <div className="snack-order-quantity">
-                  <label>
-                    Quantity
-                  <input
-                    type="number"
-                    min="0"
-                    max={snack.stockQuantity}
-                    step="1"
-                    aria-label={"Quantity for " + snack.name}
-                    value={quantities[snack.id] ?? 0}
-                    onChange={(event) =>
-                      setQuantities({ ...quantities, [snack.id]: event.target.value })}
-                  />
-                  </label>
-                  {Number(quantities[snack.id]) > 0 && (
-                    <button type="button" className="nav-secondary" aria-label={"Remove " + snack.name}
-                      onClick={() => setQuantities({ ...quantities, [snack.id]: 0 })}>
-                      Remove
-                    </button>
-                  )}
-                </div>
-                {snack.stockQuantity === 0 && <p>Unavailable. Remove this item before saving.</p>}
-              </div>
-            ))}
+              );
+            })}
             <button type="submit">{saving ? "Saving…" : "Save snacks"}</button>
           </fieldset>
         </form>
