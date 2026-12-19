@@ -1,0 +1,129 @@
+import { useEffect, useState } from "react";
+
+export default function NotificationsSection({ apiBase = "" }) {
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState(null);
+  const [markingAll, setMarkingAll] = useState(false);
+
+  async function loadNotifications() {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`${apiBase}/api/notifications`, {
+        credentials: "include",
+      });
+      if (!res.ok) {
+        throw new Error("Could not load notifications.");
+      }
+      const data = await res.json();
+      setNotifications(data.notifications ?? []);
+      setUnreadCount(data.unreadCount ?? 0);
+    } catch (err) {
+      setError(err.message || "Failed to load notifications.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadNotifications();
+  }, []);
+
+  async function markAsRead(id) {
+    setBusyId(id);
+    setError("");
+    try {
+      const res = await fetch(`${apiBase}/api/notifications/${id}/read`, {
+        method: "PATCH",
+        credentials: "include",
+      });
+      if (!res.ok) {
+        throw new Error("Could not mark notification as read.");
+      }
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+    } catch (err) {
+      setError(err.message || "Failed to update notification.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function markAllAsRead() {
+    setMarkingAll(true);
+    setError("");
+    try {
+      const res = await fetch(`${apiBase}/api/notifications/read-all`, {
+        method: "PATCH",
+        credentials: "include",
+      });
+      if (!res.ok) {
+        throw new Error("Could not mark all notifications as read.");
+      }
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadCount(0);
+    } catch (err) {
+      setError(err.message || "Failed to update notifications.");
+    } finally {
+      setMarkingAll(false);
+    }
+  }
+
+  if (loading) {
+    return <p>Loading notifications...</p>;
+  }
+
+  return (
+    <section>
+      <div>
+        <h2>
+          Notifications {unreadCount > 0 ? `(${unreadCount} unread)` : ""}
+        </h2>
+        {unreadCount > 0 && (
+          <button
+            type="button"
+            onClick={markAllAsRead}
+            disabled={markingAll}
+          >
+            {markingAll ? "Marking..." : "Mark all as read"}
+          </button>
+        )}
+      </div>
+
+      {error && <p role="alert">{error}</p>}
+
+      {notifications.length === 0 ? (
+        <p>You have no notifications yet.</p>
+      ) : (
+        <ul>
+          {notifications.map((n) => (
+            <li key={n.id}>
+              <div>
+                <strong>{n.title}</strong>
+                {!n.isRead && <span> (Unread)</span>}
+              </div>
+              <p>{n.message}</p>
+              <small>{new Date(n.createdAt).toLocaleString()}</small>
+              {!n.isRead && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => markAsRead(n.id)}
+                    disabled={busyId === n.id}
+                  >
+                    {busyId === n.id ? "Saving..." : "Mark as read"}
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
