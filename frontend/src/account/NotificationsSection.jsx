@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 
-export default function NotificationsSection({ apiBase = "" }) {
+export default function NotificationsSection({ apiBase = "", token = "" }) {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -8,12 +8,18 @@ export default function NotificationsSection({ apiBase = "" }) {
   const [busyId, setBusyId] = useState(null);
   const [markingAll, setMarkingAll] = useState(false);
 
+  const headers = useCallback(() => {
+    const h = {};
+    if (token) h.Authorization = `Bearer ${token}`;
+    return h;
+  }, [token]);
   const loadNotifications = useCallback(async ({ signal } = {}) => {
     setLoading(true);
     setError("");
     try {
       const res = await fetch(`${apiBase}/api/notifications`, {
         credentials: "include",
+        headers: headers(),
         signal,
       });
       if (!res.ok) {
@@ -31,7 +37,7 @@ export default function NotificationsSection({ apiBase = "" }) {
         setLoading(false);
       }
     }
-  }, [apiBase]);
+  }, [apiBase, headers]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -51,6 +57,7 @@ export default function NotificationsSection({ apiBase = "" }) {
       const res = await fetch(`${apiBase}/api/notifications/${id}/read`, {
         method: "PATCH",
         credentials: "include",
+        headers: headers(),
       });
       if (!res.ok) {
         throw new Error("Could not mark notification as read.");
@@ -73,6 +80,7 @@ export default function NotificationsSection({ apiBase = "" }) {
       const res = await fetch(`${apiBase}/api/notifications/read-all`, {
         method: "PATCH",
         credentials: "include",
+        headers: headers(),
       });
       if (!res.ok) {
         throw new Error("Could not mark all notifications as read.");
