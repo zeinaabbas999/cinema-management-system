@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { randomUUID } = require("node:crypto");
+const { createHmac, randomInt, randomUUID } = require("node:crypto");
 const { once } = require("node:events");
 const test = require("node:test");
 const url = process.env.TEST_DATABASE_URL;
@@ -7,10 +7,15 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
   assert.notEqual(new URL(url).pathname, "/cinema_db");
   process.env.DATABASE_URL = url;
   process.env.JWT_SECRET = randomUUID() + randomUUID();
+  process.env.PAYMOB_SECRET_KEY = "egy_sk_test_fixture";
+  process.env.PAYMOB_PUBLIC_KEY = "egy_pk_test_fixture";
+  process.env.PAYMOB_INTEGRATION_ID = "200";
+  process.env.PAYMOB_HMAC_SECRET = randomUUID();
+  process.env.PAYMOB_CALLBACK_URL = "https://cnc.example.test/api/paymob/webhook";
   const prisma = require("../../db");
   const jwt = require("jsonwebtoken");
   const app = require("../../server");
-  const ids = Object.fromEntries(["buyer","other","movie","hall","showtime","snack","seat1","seat2","seat3","seat4"].map(k => [k,randomUUID()]));
+  const ids = Object.fromEntries(["buyer","other","movie","hall","showtime","snack","seat1","seat2","seat3","seat4","seat5"].map(k => [k,randomUUID()]));
   const server = app.listen(0,"127.0.0.1");
   t.after(async () => {
     try {
@@ -44,7 +49,7 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
   await prisma.user.createMany({data:[ids.buyer,ids.other].map(id=>({id,name:"Checkout test",email:id+"@example.test",passwordHash:"unused"}))});
   await prisma.movie.create({data:{id:ids.movie,title:"Checkout test",durationMin:90,status:"NOW_SHOWING"}});
   await prisma.hall.create({data:{id:ids.hall,name:ids.hall}});
-  await prisma.seat.createMany({data:[ids.seat1,ids.seat2,ids.seat3,ids.seat4].map((id,i)=>({id,hallId:ids.hall,rowLabel:"A",seatNumber:i+1}))});
+  await prisma.seat.createMany({data:[ids.seat1,ids.seat2,ids.seat3,ids.seat4,ids.seat5].map((id,i)=>({id,hallId:ids.hall,rowLabel:"A",seatNumber:i+1}))});
   await prisma.showtime.create({data:{id:ids.showtime,movieId:ids.movie,hallId:ids.hall,startTime:new Date(Date.now()+3600000),endTime:new Date(Date.now()+10800000),basePrice:"125.50"}});
   await prisma.snack.create({data:{id:ids.snack,name:"Test popcorn",price:"25.25",stockQuantity:3}});
   async function hold(seatIds) {
@@ -93,4 +98,59 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
     assert.equal(await prisma.payment.count({where:{bookingId:id,status:"SUCCESS"}}),1);
     assert.equal(await prisma.ticket.count({where:{bookingSeat:{bookingId:id}}}),1);
   });
+  await t.test("Paymob webhook verifies payment and issues exactly one ticket", async () => {
+    const id = await hold([ids.seat5]);
+    const orderId = randomInt(1, 2 ** 40);
+    const transactionId = randomInt(1, 2 ** 40);
+    const payment = await prisma.payment.create({
+      data: {
+        bookingId: id,
+        method: "PAYMOB_CARD",
+        amount: "125.50",
+        paymobOrderId: String(orderId),
+        paymobIntegrationId: 200,
+      },
+    });
+    const event = {
+      amount_cents: 12550, created_at: new Date().toISOString(), currency: "EGP",
+      error_occured: false, has_parent_transaction: false, id: transactionId,
+      integration_id: 200, is_3d_secure: true, is_auth: false, is_capture: false,
+      is_refunded: false, is_standalone_payment: true, is_voided: false,
+      order: { id: orderId }, owner: 400, pending: false,
+      source_data: { pan: "4242", sub_type: "Visa", type: "card" }, success: true,
+    };
+    const signedFields = [
+      12550, event.created_at, "EGP", false, false, transactionId, 200, true, false,
+      false, false, true, false, orderId, 400, false, "4242", "Visa", "card", true,
+    ];
+    const signature = createHmac("sha512", process.env.PAYMOB_HMAC_SECRET)
+      .update(signedFields.join("")).digest("hex");
+    const callback = hmac => fetch(
+      "http://127.0.0.1:" + server.address().port + "/api/paymob/webhook?hmac=" + hmac,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "TRANSACTION", obj: event }),
+      },
+    );
+    const checkoutPath = "/" + id + "/checkout";
+    assert.equal((await callback("invalid")).status, 401);
+    const pending = (await request(checkoutPath)).data.booking;
+    assert.equal(pending.status, "PENDING");
+    assert.equal(pending.tickets.length, 0);
+
+    assert.equal((await callback(signature)).status, 200);
+    const confirmed = (await request(checkoutPath)).data.booking;
+    assert.equal(confirmed.status, "CONFIRMED");
+    assert.equal(confirmed.tickets.length, 1);
+    assert.ok(confirmed.tickets[0].code);
+    assert.equal(await prisma.seatAllocation.count({ where: { bookingId: id, status: "CONFIRMED" } }), 1);
+    const settled = await prisma.payment.findUnique({ where: { id: payment.id } });
+    assert.equal(settled.status, "SUCCESS");
+    assert.equal(settled.paymobTransactionId, String(transactionId));
+
+    assert.equal((await callback(signature)).status, 200);
+    assert.deepEqual((await request(checkoutPath)).data.booking.tickets, confirmed.tickets);
+  });
+
 });
