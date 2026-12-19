@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 
 export default function NotificationsSection({ apiBase = "" }) {
   const [notifications, setNotifications] = useState([]);
@@ -8,29 +8,41 @@ export default function NotificationsSection({ apiBase = "" }) {
   const [busyId, setBusyId] = useState(null);
   const [markingAll, setMarkingAll] = useState(false);
 
-  async function loadNotifications() {
+  const loadNotifications = useCallback(async ({ signal } = {}) => {
     setLoading(true);
     setError("");
     try {
       const res = await fetch(`${apiBase}/api/notifications`, {
         credentials: "include",
+        signal,
       });
       if (!res.ok) {
         throw new Error("Could not load notifications.");
       }
       const data = await res.json();
+      if (signal?.aborted) return;
       setNotifications(data.notifications ?? []);
       setUnreadCount(data.unreadCount ?? 0);
     } catch (err) {
+      if (signal?.aborted) return;
       setError(err.message || "Failed to load notifications.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
-  }
+  }, [apiBase]);
 
   useEffect(() => {
-    loadNotifications();
-  }, []);
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void loadNotifications({ signal: controller.signal });
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [loadNotifications]);
 
   async function markAsRead(id) {
     setBusyId(id);
