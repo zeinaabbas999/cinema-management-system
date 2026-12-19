@@ -53,3 +53,46 @@ test("does not include gateway error details in the returned error", async () =>
     request: async () => Response.json({ detail: "sensitive value" }, { status: 400 }),
   }), { message: "Paymob checkout request failed (400)." });
 });
+
+test("starts a sandbox session with payment verification deferred", async () => {
+  await createTestCheckout({ ...input, callbackUrl: undefined, returnUrl: undefined }, {
+    env,
+    async request(_url, options) {
+      const body = JSON.parse(options.body);
+      assert.equal(Object.hasOwn(body, "notification_url"), false);
+      assert.equal(Object.hasOwn(body, "redirection_url"), false);
+      assert.equal(body.currency, "EGP");
+      return Response.json({ client_secret: "session-token", intention_order_id: 42 });
+    },
+  });
+});
+
+test("rejects a checkout with less than one minute remaining", async () => {
+  await assert.rejects(createTestCheckout({ ...input, expiresInSeconds: 59 }, {
+    env,
+    request: () => assert.fail("Unexpected request"),
+  }), /at least 60 seconds/);
+});
+
+test("accepts a signed Paymob callback and rejects an altered amount", () => {
+  const { createHmac } = require("node:crypto");
+  const { verifyTransaction } = require("../../paymob");
+  const secret = "fixture-only";
+  const obj = {
+    amount_cents: 15000, created_at: "2026-12-19T00:00:00Z", currency: "EGP",
+    error_occured: false, has_parent_transaction: false, id: 100, integration_id: 200,
+    is_3d_secure: true, is_auth: false, is_capture: false, is_refunded: false,
+    is_standalone_payment: true, is_voided: false, order: { id: 300 }, owner: 400,
+    pending: false, source_data: { pan: "4242", sub_type: "Visa", type: "card" },
+    success: true,
+  };
+  const fields = [
+    15000, obj.created_at, "EGP", false, false, 100, 200, true, false, false,
+    false, true, false, 300, 400, false, "4242", "Visa", "card", true,
+  ];
+  const signature = createHmac("sha512", secret).update(fields.join("")).digest("hex");
+  const body = { type: "TRANSACTION", obj };
+  assert.equal(verifyTransaction(body, signature, secret), true);
+  assert.equal(verifyTransaction({ ...body, obj: { ...obj, amount_cents: 1 } }, signature, secret), false);
+  assert.equal(verifyTransaction(body, "invalid", secret), false);
+});
