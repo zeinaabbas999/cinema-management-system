@@ -3,6 +3,7 @@ const { randomUUID } = require("node:crypto");
 const { Prisma } = require("./generated/prisma/client.mts");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
+const { createTestCheckout, hasTestCheckout, minimumCheckoutSeconds, verifyTransaction, webhookConfig } = require("./paymob");
 const checkout = Router({ mergeParams: true });
 checkout.use(requireAuth);
 
@@ -38,7 +39,7 @@ checkout.get("/", async (req, res) => {
   try {
     const b = await read(prisma, req.params.bookingId, req.user.id);
     if (!b) throw new Problem(404, "Booking not found.");
-    return res.json({ booking: view(b) });
+    return res.json({ booking: view(b), paymobTestAvailable: hasTestCheckout() && Boolean(webhookConfig()) });
   } catch (e) { return fail(res, e); }
 });
 async function checkoutTransaction(operation) {
@@ -51,6 +52,92 @@ async function checkoutTransaction(operation) {
     }
   }
 }
+function validateHoldAndPrice(b) {
+  const now = new Date();
+  if (b.status !== "PENDING" || !b.holdExpiresAt || b.holdExpiresAt <= now ||
+      b.showtime.startTime <= now || b.showtime.status !== "SCHEDULED" || !b.showtime.hall.isActive)
+    throw new Problem(409, "Booking hold is no longer valid.");
+  const ids = new Set(b.bookingSeats.map(s => s.seatId));
+  if (!ids.size || b.allocations.length !== ids.size || b.allocations.some(a =>
+      !ids.has(a.seatId) || a.showtimeId !== b.showtimeId || a.status !== "HELD" || !a.expiresAt || a.expiresAt <= now) ||
+      b.bookingSeats.some(s => !s.seat.isActive || s.seat.hallId !== b.showtime.hallId))
+    throw new Problem(409, "Seat holds are no longer valid.");
+  if (b.snackOrder && b.snackOrder.status !== "PENDING") throw new Problem(409, "Snack order changed.");
+  let snackTotal = new Prisma.Decimal(0);
+  for (const item of b.snackOrder?.items ?? []) {
+    if (!item.snack.isAvailable || item.snack.stockQuantity < item.quantity ||
+        !item.snack.price.eq(item.unitPrice)) throw new Problem(409, "Snack availability or price changed. Update your order.");
+    snackTotal = snackTotal.plus(item.unitPrice.mul(item.quantity));
+  }
+  const total = subtotal(b).plus(snackTotal);
+  if (total.gt("99999999.99")) throw new Problem(400, "Booking total exceeds the supported limit.");
+  return { now, ids, snackTotal, total };
+}
+
+checkout.post("/paymob-test", async (req, res) => {
+  if (req.user.role !== "CUSTOMER") {
+    return res.status(403).json({ message: "Customer account required." });
+  }
+  const callback = webhookConfig();
+  if (!hasTestCheckout() || !callback) {
+    return res.status(503).json({ message: "Paymob Test checkout is unavailable." });
+  }
+  try {
+    const booking = await read(prisma, req.params.bookingId, req.user.id);
+    if (!booking) throw new Problem(404, "Booking not found.");
+    const { now, total } = validateHoldAndPrice(booking);
+    const deadline = Math.min(booking.holdExpiresAt.getTime(), booking.showtime.startTime.getTime());
+    const expiresInSeconds = Math.floor((deadline - now.getTime()) / 1000);
+    if (expiresInSeconds < minimumCheckoutSeconds) {
+      throw new Problem(409, "Paymob needs at least one minute remaining on your seat hold. Start a fresh booking.");
+    }
+    const amountPiasters = total.mul(100).toNumber();
+    if (amountPiasters <= 0) throw new Problem(400, "Paymob requires a positive booking total.");
+    let checkoutSession;
+    try {
+      checkoutSession = await createTestCheckout({
+        amountPiasters,
+        description: "CNC test booking",
+        expiresInSeconds,
+        callbackUrl: callback.url,
+        billingData: {
+          first_name: "CNC", last_name: "Test", email: "checkout@example.test",
+          phone_number: "+201000000000", country: "EG", city: "Cairo",
+          street: "Test", building: "1", floor: "0", apartment: "1",
+        },
+      });
+    } catch {
+      throw new Problem(502, "Could not open Paymob Test checkout. Try again.");
+    }
+    await prisma.payment.create({ data: {
+      bookingId: booking.id,
+      amount: total,
+      method: "PAYMOB_CARD",
+      paymobOrderId: checkoutSession.orderId,
+      paymobIntegrationId: Number(process.env.PAYMOB_INTEGRATION_ID),
+    } });
+    return res.json({ checkoutUrl: checkoutSession.checkoutUrl, total: total.toFixed(2) });
+  } catch (error) {
+    return fail(res, error);
+  }
+});
+
+async function confirmSeatsAndIssueTickets(tx, b, { ids, total, snackTotal }) {
+  const changed = await tx.booking.updateMany({ where: { id: b.id, status: "PENDING", holdExpiresAt: { gt: new Date() } },
+    data: { status: "CONFIRMED", totalAmount: total, holdExpiresAt: null } });
+  if (changed.count !== 1) throw new Problem(409, "Booking hold changed.");
+  const held = await tx.seatAllocation.updateMany({ where: { bookingId: b.id, status: "HELD", expiresAt: { gt: new Date() } },
+    data: { status: "CONFIRMED", expiresAt: null } });
+  if (held.count !== ids.size) throw new Problem(409, "Seat holds changed.");
+  for (const item of b.snackOrder?.items ?? []) {
+    const updated = await tx.snack.updateMany({ where: { id: item.snackId, isAvailable: true, stockQuantity: { gte: item.quantity }, price: item.unitPrice },
+      data: { stockQuantity: { decrement: item.quantity } } });
+    if (updated.count !== 1) throw new Problem(409, "Snack stock changed.");
+  }
+  if (b.snackOrder) await tx.snackOrder.update({ where: { bookingId: b.id }, data: { status: "CONFIRMED", totalAmount: snackTotal } });
+  await tx.ticket.createMany({ data: b.bookingSeats.map(s => ({ bookingSeatId: s.id, ticketCode: randomUUID() })) });
+}
+
 checkout.post("/confirm", async (req, res) => {
   if (req.user.role !== "CUSTOMER") return res.status(403).json({ message: "Customer account required." });
   const { method, outcome } = req.body ?? {};
@@ -61,46 +148,67 @@ checkout.post("/confirm", async (req, res) => {
       const b = await read(tx, req.params.bookingId, req.user.id);
       if (!b) throw new Problem(404, "Booking not found.");
       if (b.status === "CONFIRMED") return { booking: view(b) };
-      const now = new Date();
-      if (b.status !== "PENDING" || !b.holdExpiresAt || b.holdExpiresAt <= now ||
-          b.showtime.startTime <= now || b.showtime.status !== "SCHEDULED" || !b.showtime.hall.isActive)
-        throw new Problem(409, "Booking hold is no longer valid.");
-      const ids = new Set(b.bookingSeats.map(s => s.seatId));
-      if (!ids.size || b.allocations.length !== ids.size || b.allocations.some(a =>
-          !ids.has(a.seatId) || a.showtimeId !== b.showtimeId || a.status !== "HELD" || !a.expiresAt || a.expiresAt <= now) ||
-          b.bookingSeats.some(s => !s.seat.isActive || s.seat.hallId !== b.showtime.hallId))
-        throw new Problem(409, "Seat holds are no longer valid.");
-      if (b.snackOrder && b.snackOrder.status !== "PENDING") throw new Problem(409, "Snack order changed.");
-      let snackTotal = new Prisma.Decimal(0);
-      for (const item of b.snackOrder?.items ?? []) {
-        if (!item.snack.isAvailable || item.snack.stockQuantity < item.quantity ||
-            !item.snack.price.eq(item.unitPrice)) throw new Problem(409, "Snack availability or price changed. Update your order.");
-        snackTotal = snackTotal.plus(item.unitPrice.mul(item.quantity));
-      }
-      const total = subtotal(b).plus(snackTotal);
-      if (total.gt("99999999.99")) throw new Problem(400, "Booking total exceeds the supported limit.");
+      const { now, ids, snackTotal, total } = validateHoldAndPrice(b);
       if (outcome === "FAILED") {
         await tx.payment.create({ data: { bookingId: b.id, amount: total, method, status: "FAILED", transactionRef: randomUUID() } });
         return { failed: true };
       }
-      const changed = await tx.booking.updateMany({ where: { id: b.id, status: "PENDING", holdExpiresAt: { gt: new Date() } },
-        data: { status: "CONFIRMED", totalAmount: total, holdExpiresAt: null } });
-      if (changed.count !== 1) throw new Problem(409, "Booking hold changed.");
-      const held = await tx.seatAllocation.updateMany({ where: { bookingId: b.id, status: "HELD", expiresAt: { gt: new Date() } },
-        data: { status: "CONFIRMED", expiresAt: null } });
-      if (held.count !== ids.size) throw new Problem(409, "Seat holds changed.");
-      for (const item of b.snackOrder?.items ?? []) {
-        const updated = await tx.snack.updateMany({ where: { id: item.snackId, isAvailable: true, stockQuantity: { gte: item.quantity }, price: item.unitPrice },
-          data: { stockQuantity: { decrement: item.quantity } } });
-        if (updated.count !== 1) throw new Problem(409, "Snack stock changed.");
-      }
-      if (b.snackOrder) await tx.snackOrder.update({ where: { bookingId: b.id }, data: { status: "CONFIRMED", totalAmount: snackTotal } });
+      await confirmSeatsAndIssueTickets(tx, b, { ids, total, snackTotal });
       await tx.payment.create({ data: { bookingId: b.id, amount: total, method, status: "SUCCESS", transactionRef: randomUUID(), paidAt: now } });
-      await tx.ticket.createMany({ data: b.bookingSeats.map(s => ({ bookingSeatId: s.id, ticketCode: randomUUID() })) });
       return { booking: view(await read(tx, b.id, req.user.id)) };
     });
     if (result.failed) return res.status(402).json({ message: "Simulated payment failed. You may retry before the hold expires." });
     return res.json(result);
   } catch (e) { return fail(res, e); }
 });
+async function paymobWebhook(req, res) {
+  const config = webhookConfig();
+  if (!config || !hasTestCheckout()) return res.sendStatus(503);
+  if (!verifyTransaction(req.body, req.query.hmac, config.secret)) return res.sendStatus(401);
+  const event = req.body.obj;
+  if (event.pending !== false || event.success !== true || event.error_occured !== false ||
+      event.has_parent_transaction !== false || event.is_auth !== false ||
+      event.is_voided !== false || event.is_refunded !== false) return res.sendStatus(200);
+  if (!Number.isSafeInteger(event.id) || event.id <= 0 ||
+      !Number.isSafeInteger(event.order.id) || event.order.id <= 0 ||
+      !Number.isSafeInteger(event.amount_cents) || event.amount_cents <= 0 ||
+      event.currency !== "EGP") return res.sendStatus(400);
+
+  try {
+    const payment = await prisma.payment.findUnique({ where: { paymobOrderId: String(event.order.id) } });
+    if (!payment || payment.method !== "PAYMOB_CARD" ||
+        payment.paymobIntegrationId !== event.integration_id ||
+        !payment.amount.mul(100).eq(event.amount_cents)) return res.sendStatus(400);
+
+    const transactionId = String(event.id);
+    const settled = { paymobTransactionId: transactionId, paidAt: new Date(), status: "SUCCESS" };
+    try {
+      await checkoutTransaction(async tx => {
+        const b = await tx.booking.findUnique({ where: { id: payment.bookingId }, include });
+        const current = b?.payments.find(item => item.id === payment.id);
+        if (current?.paymobTransactionId === transactionId) return;
+        if (!current || current.paymobTransactionId) throw new Problem(400, "Payment already recorded.");
+        const quote = validateHoldAndPrice(b);
+        if (!quote.total.eq(payment.amount)) throw new Problem(409, "Booking total changed.");
+        await confirmSeatsAndIssueTickets(tx, b, quote);
+        await tx.payment.update({ where: { id: payment.id }, data: settled });
+      });
+    } catch (error) {
+      if (!(error instanceof Problem) || error.status !== 409) throw error;
+      // Paymob reported success, but the booking can no longer be fulfilled.
+      // Keep the payment for reconciliation and leave the seats untouched.
+      const result = await prisma.payment.updateMany({
+        where: { id: payment.id, paymobTransactionId: null }, data: settled,
+      });
+      if (result.count) console.warn("Paymob Test payment requires review:", payment.id);
+    }
+    return res.sendStatus(200);
+  } catch (error) {
+    if (error instanceof Problem && error.status === 400) return res.sendStatus(400);
+    console.error("Paymob webhook failed:", error.code ?? error.name);
+    return res.sendStatus(500);
+  }
+}
+
 module.exports = checkout;
+module.exports.paymobWebhook = paymobWebhook;
