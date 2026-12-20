@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 
-export default function NotificationsSection({ apiBase = "" }) {
+export default function NotificationsSection({ apiBase = "", token = "" }) {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -8,29 +8,47 @@ export default function NotificationsSection({ apiBase = "" }) {
   const [busyId, setBusyId] = useState(null);
   const [markingAll, setMarkingAll] = useState(false);
 
-  async function loadNotifications() {
+  const headers = useCallback(() => {
+    const h = {};
+    if (token) h.Authorization = `Bearer ${token}`;
+    return h;
+  }, [token]);
+  const loadNotifications = useCallback(async ({ signal } = {}) => {
     setLoading(true);
     setError("");
     try {
       const res = await fetch(`${apiBase}/api/notifications`, {
         credentials: "include",
+        headers: headers(),
+        signal,
       });
       if (!res.ok) {
         throw new Error("Could not load notifications.");
       }
       const data = await res.json();
+      if (signal?.aborted) return;
       setNotifications(data.notifications ?? []);
       setUnreadCount(data.unreadCount ?? 0);
     } catch (err) {
+      if (signal?.aborted) return;
       setError(err.message || "Failed to load notifications.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
-  }
+  }, [apiBase, headers]);
 
   useEffect(() => {
-    loadNotifications();
-  }, []);
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void loadNotifications({ signal: controller.signal });
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [loadNotifications]);
 
   async function markAsRead(id) {
     setBusyId(id);
@@ -39,6 +57,7 @@ export default function NotificationsSection({ apiBase = "" }) {
       const res = await fetch(`${apiBase}/api/notifications/${id}/read`, {
         method: "PATCH",
         credentials: "include",
+        headers: headers(),
       });
       if (!res.ok) {
         throw new Error("Could not mark notification as read.");
@@ -61,6 +80,7 @@ export default function NotificationsSection({ apiBase = "" }) {
       const res = await fetch(`${apiBase}/api/notifications/read-all`, {
         method: "PATCH",
         credentials: "include",
+        headers: headers(),
       });
       if (!res.ok) {
         throw new Error("Could not mark all notifications as read.");
