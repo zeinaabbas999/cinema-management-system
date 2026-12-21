@@ -26,6 +26,8 @@ test("seat selection and booking API", {
         server.closeAllConnections();
       });
       await prisma.$transaction([
+        prisma.payment.deleteMany({ where: { booking: { showtimeId } } }),
+        prisma.snackOrder.deleteMany({ where: { booking: { showtimeId } } }),
         prisma.seatAllocation.deleteMany({ where: { showtimeId } }),
         prisma.bookingSeat.deleteMany({ where: { booking: { showtimeId } } }),
         prisma.booking.deleteMany({ where: { showtimeId } }),
@@ -100,10 +102,53 @@ test("seat selection and booking API", {
   await t.test("rejects a seat held by another customer", async () => {
     assert.equal((await reserve([seatIds[0]], otherUserId)).status, 409);
   });
+  const changeSeats = (id, seats, customer = userId) => fetch(endpoint + "/" + id + "/seats", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token(customer) },
+    body: JSON.stringify({ seatIds: seats }),
+  });
+  await t.test("restores the customer's hold and atomically swaps seats with saved snacks", async () => {
+    const ownerMap = await fetch(endpoint + "/showtimes/" + showtimeId + "/seats", {
+      headers: { Authorization: "Bearer " + token(userId) },
+    });
+    const data = await ownerMap.json();
+    assert.equal(data.hold.id, bookingId);
+    assert.deepEqual(data.seats.filter(seat => seat.held).map(seat => seat.id), seatIds.slice(0, 2));
+    assert.equal((await (await getSeats()).json()).hold, null);
+    assert.equal((await changeSeats(bookingId, [seatIds[2]], otherUserId)).status, 404);
+    const original = await prisma.booking.findUnique({ where: { id: bookingId } });
+    const snacks = await prisma.snackOrder.create({ data: { bookingId, totalAmount: "15.00" } });
+    const competing = await reserve([seatIds[2]], otherUserId);
+    assert.equal(competing.status, 201);
+    const other = (await competing.json()).booking;
+    assert.equal((await changeSeats(bookingId, [seatIds[2]])).status, 409);
+    assert.equal(await prisma.seatAllocation.count({ where: { bookingId, status: "HELD" } }), 2);
+    await prisma.booking.update({ where: { id: other.id }, data: { holdExpiresAt: new Date(0) } });
+
+    const saved = await changeSeats(bookingId, [seatIds[2]]);
+    assert.equal(saved.status, 200);
+    const { booking } = await saved.json();
+    assert.equal(booking.id, bookingId);
+    assert.equal(booking.holdExpiresAt, original.holdExpiresAt.toISOString());
+    assert.equal(Number(booking.totalAmount), 140.50);
+    assert.deepEqual(await prisma.snackOrder.findUnique({ where: { bookingId } }), snacks);
+    const allocations = await prisma.seatAllocation.findMany({ where: { bookingId } });
+    assert.deepEqual(allocations.map(seat => seat.seatId), [seatIds[2]]);
+    assert.deepEqual(allocations[0].expiresAt, original.holdExpiresAt);
+    assert.equal(await prisma.seatAllocation.count({ where: { showtimeId, seatId: { in: seatIds.slice(0, 2) } } }), 0);
+
+    const payment = await prisma.payment.create({ data: { bookingId, method: "SIMULATED_CARD", amount: 140.50 } });
+    assert.equal((await changeSeats(bookingId, [seatIds[0]])).status, 409);
+    await prisma.payment.delete({ where: { id: payment.id } });
+    await prisma.booking.update({ where: { id: bookingId }, data: { status: "CONFIRMED" } });
+    assert.equal((await changeSeats(bookingId, [seatIds[0]])).status, 409);
+    await prisma.booking.update({ where: { id: bookingId }, data: { status: "PENDING" } });
+  });
   await t.test("releases expired booking holds", async () => {
     const past = new Date(Date.now() - 1000);
     await prisma.booking.update({ where: { id: bookingId }, data: { holdExpiresAt: past } });
     await prisma.seatAllocation.updateMany({ where: { bookingId }, data: { expiresAt: past } });
+    assert.equal((await changeSeats(bookingId, [seatIds[0]])).status, 409);
     const response = await getSeats();
     assert.equal(response.status, 200);
     assert.ok((await response.json()).seats.every((seat) => seat.available));

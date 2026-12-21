@@ -47,6 +47,13 @@ function CheckoutContent({ bookingId, token, onBack }) {
   </section>;
   if (booking.status === "CONFIRMED") return <ETickets booking={booking} onBack={onBack} />;
   const pending = booking.status === "PENDING";
+  function editSeats() {
+    const search = new URLSearchParams({ booking: booking.id, movie: booking.movieId });
+    const path = "/showtimes/" + encodeURIComponent(booking.showtimeId) + "/seats?" + search;
+    window.history.pushState(null, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    window.scrollTo(0, 0);
+  }
   return <section>
     <h1>Checkout</h1>
     <div className="checkout-layout">
@@ -90,7 +97,7 @@ function CheckoutContent({ bookingId, token, onBack }) {
         {pending && <p className="checkout-payment-note">Simulated payment. You won’t be charged.</p>}
         <div className="customer-actions">
           <button type="button" disabled={!pending || busy} onClick={pay}>{busy ? "Confirming…" : "Confirm booking"}</button>
-          {onBack && <button type="button" className="nav-secondary" disabled={busy} onClick={onBack}>Back</button>}
+          {pending && <button type="button" className="nav-secondary" disabled={busy} onClick={editSeats}>Edit seats</button>}
         </div>
       </section>
     </div>

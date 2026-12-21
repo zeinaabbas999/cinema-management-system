@@ -42,7 +42,18 @@ function bookableShowtime(id, now) {
   };
 }
 
-bookings.get("/showtimes/:showtimeId/seats", async (req, res) => {
+const paymentBlockMessage = "Seats cannot be edited while a payment is in progress or has succeeded.";
+const paymentBlocksEdit = ({ payments }) => payments.some(({ status }) => ["PENDING", "SUCCESS"].includes(status));
+const editDetails = {
+  bookingSeats: { select: { seatId: true, priceAtBooking: true } },
+  payments: { select: { status: true } },
+  snackOrder: { select: { totalAmount: true } },
+};
+
+bookings.get("/showtimes/:showtimeId/seats", (req, res, next) => {
+  if (req.headers.authorization || req.query.bookingId) return requireAuth(req, res, next);
+  next();
+}, async (req, res) => {
   const { showtimeId } = req.params;
 
   try {
@@ -68,6 +79,20 @@ bookings.get("/showtimes/:showtimeId/seats", async (req, res) => {
 
     // Lazily expire booking holds before returning the current seat map.
     await prisma.$transaction((tx) => releaseExpiredHolds(tx, showtimeId, new Date()));
+    const requestedId = req.query.bookingId;
+    if (requestedId !== undefined && (typeof requestedId !== "string" || !requestedId.trim())) {
+      return res.status(400).json({ message: "Invalid booking reference." });
+    }
+    const hold = req.user && await prisma.booking.findFirst({
+      where: {
+        userId: req.user.id, showtimeId, status: "PENDING", holdExpiresAt: { gt: new Date() },
+        ...(typeof requestedId === "string" ? { id: requestedId } : {}),
+      },
+      include: editDetails,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    if (requestedId && !hold) return res.status(404).json({ message: "This seat hold is no longer available." });
+    const heldPrices = new Map(hold?.bookingSeats.map(({ seatId, priceAtBooking }) => [seatId, priceAtBooking]));
     const seats = await prisma.seat.findMany({
       where: {
         hallId: showtime.hallId,
@@ -80,18 +105,25 @@ bookings.get("/showtimes/:showtimeId/seats", async (req, res) => {
       include: {
         allocations: {
           where: { showtimeId },
-          select: { id: true },
+          select: { bookingId: true, status: true },
         },
       },
     });
 
-    const seatList = seats.map((seat) => ({
-      id: seat.id,
-      rowLabel: seat.rowLabel,
-      seatNumber: seat.seatNumber,
-      type: seat.type,
-      available: seat.allocations.length === 0,
-    }));
+    const seatList = seats.map((seat) => {
+      const held = Boolean(hold && seat.allocations.some(
+        allocation => allocation.bookingId === hold.id && allocation.status === "HELD"
+      ));
+      return {
+        id: seat.id,
+        rowLabel: seat.rowLabel,
+        seatNumber: seat.seatNumber,
+        type: seat.type,
+        available: held || seat.allocations.length === 0,
+        held,
+        price: heldPrices.get(seat.id) ?? showtime.basePrice,
+      };
+    });
 
     return res.json({
       showtime: {
@@ -102,6 +134,12 @@ bookings.get("/showtimes/:showtimeId/seats", async (req, res) => {
         basePrice: showtime.basePrice,
       },
       seats: seatList,
+      hold: hold ? {
+        id: hold.id,
+        expiresAt: hold.holdExpiresAt,
+        snackTotal: hold.snackOrder?.totalAmount ?? 0,
+        editBlockedReason: paymentBlocksEdit(hold) ? paymentBlockMessage : null,
+      } : null,
     });
   } catch (error) {
     console.error("Seat availability lookup failed:", error.code ?? error.name);
@@ -186,6 +224,80 @@ bookings.post("/", requireAuth, async (req, res) => {
     }
     console.error("Booking creation failed:", error.code ?? error.name);
     return res.status(500).json({ message: "Could not create booking." });
+  }
+});
+
+bookings.patch("/:bookingId/seats", requireAuth, async (req, res) => {
+  const { seatIds } = req.body ?? {};
+  if (!Array.isArray(seatIds) || !seatIds.length ||
+      seatIds.some(id => typeof id !== "string" || !id.trim()) ||
+      new Set(seatIds).size !== seatIds.length) {
+    return res.status(400).json({ message: "Choose distinct seats." });
+  }
+
+  try {
+    const booking = await prisma.$transaction(async tx => {
+      const now = new Date();
+      const hold = await tx.booking.findFirst({
+        where: { id: req.params.bookingId, userId: req.user.id },
+        include: editDetails,
+      });
+      if (!hold) throw new BookingError(404, "Booking not found.");
+      if (hold.status !== "PENDING" || !hold.holdExpiresAt || hold.holdExpiresAt <= now) {
+        throw new BookingError(409, "Only active, unpaid holds can be edited.");
+      }
+      if (paymentBlocksEdit(hold)) throw new BookingError(409, paymentBlockMessage);
+
+      const showtime = await tx.showtime.findFirst({ where: bookableShowtime(hold.showtimeId, now) });
+      if (!showtime) throw new BookingError(409, "Showtime is unavailable.");
+      const seats = await tx.seat.count({
+        where: { id: { in: seatIds }, hallId: showtime.hallId, isActive: true },
+      });
+      if (seats !== seatIds.length) throw new BookingError(400, "One or more seats are invalid for this showtime.");
+
+      await releaseExpiredHolds(tx, showtime.id, now);
+      const original = new Map(hold.bookingSeats.map(seat => [seat.seatId, seat.priceAtBooking]));
+      const held = await tx.seatAllocation.count({
+        where: { bookingId: hold.id, showtimeId: showtime.id, status: "HELD",
+          seatId: { in: [...original.keys()] }, expiresAt: { gt: now } },
+      });
+      if (!held || held !== original.size) throw new BookingError(409, "Your seat hold is no longer available.");
+
+      const added = seatIds.filter(id => !original.has(id));
+      const removed = [...original.keys()].filter(id => !seatIds.includes(id));
+      if (added.length) {
+        // The unique showtime/seat constraint arbitrates concurrent reservations.
+        await tx.seatAllocation.createMany({ data: added.map(seatId => ({
+          bookingId: hold.id, showtimeId: showtime.id, seatId, status: "HELD", expiresAt: hold.holdExpiresAt,
+        })) });
+        await tx.bookingSeat.createMany({ data: added.map(seatId => ({
+          bookingId: hold.id, seatId, priceAtBooking: showtime.basePrice,
+        })) });
+      }
+      await tx.seatAllocation.deleteMany({ where: { bookingId: hold.id, seatId: { in: removed } } });
+      await tx.bookingSeat.deleteMany({ where: { bookingId: hold.id, seatId: { in: removed } } });
+
+      const subtotal = seatIds.reduce(
+        (sum, id) => sum.plus(original.get(id) ?? showtime.basePrice), showtime.basePrice.mul(0)
+      );
+      const changed = await tx.booking.updateMany({
+        where: { id: hold.id, status: "PENDING", holdExpiresAt: { gt: new Date() } },
+        data: { totalAmount: subtotal.plus(hold.snackOrder?.totalAmount ?? 0) },
+      });
+      if (!changed.count) throw new BookingError(409, "Your seat hold is no longer available.");
+      return tx.booking.findUnique({
+        where: { id: hold.id },
+        select: { id: true, showtimeId: true, status: true, totalAmount: true, holdExpiresAt: true },
+      });
+    }, { isolationLevel: "Serializable" });
+    return res.json({ booking });
+  } catch (error) {
+    if (error instanceof BookingError) return res.status(error.status).json({ message: error.message });
+    if (["P2002", "P2034"].includes(error.code)) {
+      return res.status(409).json({ message: "Seat availability or booking status changed. Reload the seat map to try again." });
+    }
+    console.error("Seat edit failed:", error.code ?? error.name);
+    return res.status(500).json({ message: "Could not save seat changes." });
   }
 });
 

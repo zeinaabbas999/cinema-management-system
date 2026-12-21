@@ -21,7 +21,7 @@ function view(b) {
   })) : [];
   const snacks = b.snackOrder?.items.map(i => ({ name: i.snack.name, quantity: i.quantity, unitPrice: i.unitPrice.toFixed(2) })) ?? [];
   const snackTotal = b.snackOrder?.totalAmount ?? new Prisma.Decimal(0);
-  return { id: b.id, status: b.status, holdExpiresAt: b.holdExpiresAt,
+  return { id: b.id, showtimeId: b.showtimeId, movieId: b.showtime.movieId, status: b.status, holdExpiresAt: b.holdExpiresAt,
     movie: b.showtime.movie.title, hall: b.showtime.hall.name, startTime: b.showtime.startTime,
     seats: b.bookingSeats.map(s => s.seat.rowLabel + s.seat.seatNumber),
     ticketSubtotal: subtotal(b).toFixed(2), snackSubtotal: snackTotal.toFixed(2),
