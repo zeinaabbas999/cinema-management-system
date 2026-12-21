@@ -1,7 +1,7 @@
 # cinema-management-system
 
 A web-based Cinema Management System for movie browsing, seat reservations, ticket booking and cinema administration.
-
+cinema management system link : cinema-management-system-632006-a9ckd2ehcghgbyef.spaincentral-01.azurewebsites.net
 ## Local setup
 
 ### 1. Set up the backend and database
