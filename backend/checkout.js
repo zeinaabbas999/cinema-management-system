@@ -109,13 +109,29 @@ checkout.post("/paymob-test", async (req, res) => {
     } catch {
       throw new Problem(502, "Could not open Paymob Test checkout. Try again.");
     }
-    await prisma.payment.create({ data: {
-      bookingId: booking.id,
-      amount: total,
-      method: "PAYMOB_CARD",
-      paymobOrderId: checkoutSession.orderId,
-      paymobIntegrationId: Number(process.env.PAYMOB_INTEGRATION_ID),
-    } });
+    await checkoutTransaction(async tx => {
+      const current = await read(tx, booking.id, req.user.id);
+      const quote = validateHoldAndPrice(current);
+      const originalSeats = new Set(booking.bookingSeats.map(seat => seat.seatId));
+      if (!quote.total.eq(total) || quote.ids.size !== originalSeats.size ||
+          [...quote.ids].some(id => !originalSeats.has(id))) {
+        throw new Problem(409, "Your booking changed while Paymob was opening. Start checkout again.");
+      }
+
+      // A seat edit and session registration must both write the booking row.
+      const locked = await tx.booking.updateMany({
+        where: { id: booking.id, status: "PENDING", holdExpiresAt: { gt: new Date() } },
+        data: { updatedAt: new Date() },
+      });
+      if (!locked.count) throw new Problem(409, "Your seat hold is no longer available.");
+      await tx.payment.create({ data: {
+        bookingId: booking.id,
+        amount: total,
+        method: "PAYMOB_CARD",
+        paymobOrderId: checkoutSession.orderId,
+        paymobIntegrationId: Number(process.env.PAYMOB_INTEGRATION_ID),
+      } });
+    });
     return res.json({ checkoutUrl: checkoutSession.checkoutUrl, total: total.toFixed(2) });
   } catch (error) {
     return fail(res, error);

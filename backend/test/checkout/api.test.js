@@ -15,7 +15,7 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
   const prisma = require("../../db");
   const jwt = require("jsonwebtoken");
   const app = require("../../server");
-  const ids = Object.fromEntries(["buyer","other","movie","hall","showtime","snack","seat1","seat2","seat3","seat4","seat5"].map(k => [k,randomUUID()]));
+  const ids = Object.fromEntries(["buyer","other","movie","hall","showtime","snack","seat1","seat2","seat3","seat4","seat5","seat6","seat7","seat8"].map(k => [k,randomUUID()]));
   const server = app.listen(0,"127.0.0.1");
   t.after(async () => {
     try {
@@ -49,11 +49,11 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
   await prisma.user.createMany({data:[ids.buyer,ids.other].map(id=>({id,name:"Checkout test",email:id+"@example.test",passwordHash:"unused"}))});
   await prisma.movie.create({data:{id:ids.movie,title:"Checkout test",durationMin:90,status:"NOW_SHOWING"}});
   await prisma.hall.create({data:{id:ids.hall,name:ids.hall}});
-  await prisma.seat.createMany({data:[ids.seat1,ids.seat2,ids.seat3,ids.seat4,ids.seat5].map((id,i)=>({id,hallId:ids.hall,rowLabel:"A",seatNumber:i+1}))});
+  await prisma.seat.createMany({data:[ids.seat1,ids.seat2,ids.seat3,ids.seat4,ids.seat5,ids.seat6,ids.seat7,ids.seat8].map((id,i)=>({id,hallId:ids.hall,rowLabel:"A",seatNumber:i+1}))});
   await prisma.showtime.create({data:{id:ids.showtime,movieId:ids.movie,hallId:ids.hall,startTime:new Date(Date.now()+3600000),endTime:new Date(Date.now()+10800000),basePrice:"125.50"}});
   await prisma.snack.create({data:{id:ids.snack,name:"Test popcorn",price:"25.25",stockQuantity:3}});
-  async function hold(seatIds) {
-    const r=await request("",{showtimeId:ids.showtime,seatIds}); assert.equal(r.status,201); return r.data.booking.id;
+  async function hold(seatIds, customer = ids.buyer) {
+    const r=await request("",{showtimeId:ids.showtime,seatIds},customer); assert.equal(r.status,201); return r.data.booking.id;
   }
   const bookingId=await hold([ids.seat1,ids.seat2]);
   const path="/"+bookingId+"/checkout";
@@ -98,8 +98,7 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
     assert.equal(await prisma.payment.count({where:{bookingId:id,status:"SUCCESS"}}),1);
     assert.equal(await prisma.ticket.count({where:{bookingSeat:{bookingId:id}}}),1);
   });
-  await t.test("Paymob webhook verifies payment and issues exactly one ticket", async () => {
-    const id = await hold([ids.seat5]);
+  async function paymobFixture(id) {
     const orderId = randomInt(1, 2 ** 40);
     const transactionId = randomInt(1, 2 ** 40);
     const payment = await prisma.payment.create({
@@ -119,27 +118,39 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
       order: { id: orderId }, owner: 400, pending: false,
       source_data: { pan: "4242", sub_type: "Visa", type: "card" }, success: true,
     };
-    const signedFields = [
-      12550, event.created_at, "EGP", false, false, transactionId, 200, true, false,
-      false, false, true, false, orderId, 400, false, "4242", "Visa", "card", true,
-    ];
-    const signature = createHmac("sha512", process.env.PAYMOB_HMAC_SECRET)
-      .update(signedFields.join("")).digest("hex");
-    const callback = hmac => fetch(
+    function send(changes = {}, invalid = false) {
+      const callbackEvent = { ...event, ...changes };
+      const signedFields = [
+        callbackEvent.amount_cents, event.created_at, "EGP", callbackEvent.error_occured, false,
+        transactionId, 200, true, false, false, false, true, false, orderId, 400, false,
+        "4242", "Visa", "card", callbackEvent.success,
+      ];
+      const hmac = invalid ? "invalid" : createHmac("sha512", process.env.PAYMOB_HMAC_SECRET)
+        .update(signedFields.join("")).digest("hex");
+      return fetch(
       "http://127.0.0.1:" + server.address().port + "/api/paymob/webhook?hmac=" + hmac,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "TRANSACTION", obj: event }),
+        body: JSON.stringify({ type: "TRANSACTION", obj: callbackEvent }),
       },
-    );
+      );
+    }
+    return { send, payment, transactionId };
+  }
+
+  await t.test("Paymob webhook verifies payment and issues exactly one ticket", async () => {
+    const id = await hold([ids.seat5]);
+    const { send, payment, transactionId } = await paymobFixture(id);
     const checkoutPath = "/" + id + "/checkout";
-    assert.equal((await callback("invalid")).status, 401);
+    assert.equal((await send({}, true)).status, 401);
+    assert.equal((await send({ amount_cents: 1 })).status, 400);
+    assert.equal((await send({ success: false, error_occured: true })).status, 200);
     const pending = (await request(checkoutPath)).data.booking;
     assert.equal(pending.status, "PENDING");
     assert.equal(pending.tickets.length, 0);
 
-    assert.equal((await callback(signature)).status, 200);
+    assert.equal((await send()).status, 200);
     const confirmed = (await request(checkoutPath)).data.booking;
     assert.equal(confirmed.status, "CONFIRMED");
     assert.equal(confirmed.tickets.length, 1);
@@ -149,8 +160,39 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
     assert.equal(settled.status, "SUCCESS");
     assert.equal(settled.paymobTransactionId, String(transactionId));
 
-    assert.equal((await callback(signature)).status, 200);
+    assert.equal((await send()).status, 200);
     assert.deepEqual((await request(checkoutPath)).data.booking.tickets, confirmed.tickets);
+  });
+
+  await t.test("late Paymob callback cannot confirm a seat reassigned to another customer", async () => {
+    const id = await hold([ids.seat6]);
+    const { send } = await paymobFixture(id);
+    await prisma.booking.update({ where: { id }, data: { holdExpiresAt: new Date(0) } });
+    const replacement = await hold([ids.seat6], ids.other);
+    assert.equal((await send()).status, 200);
+    assert.equal((await request("/" + id + "/checkout")).data.booking.status, "EXPIRED");
+    assert.equal(await prisma.ticket.count({ where: { bookingSeat: { bookingId: id } } }), 0);
+    const allocation = await prisma.seatAllocation.findFirst({ where: { seatId: ids.seat6 } });
+    assert.equal(allocation.bookingId, replacement);
+    assert.equal(allocation.status, "HELD");
+  });
+
+  await t.test("Paymob session is discarded after a same-price seat swap during gateway setup", async subtest => {
+    const id = await hold([ids.seat7]);
+    const realFetch = globalThis.fetch;
+    subtest.mock.method(globalThis, "fetch", async (url, options) => {
+      if (url !== "https://accept.paymob.com/v1/intention/") return realFetch(url, options);
+      await prisma.$transaction([
+        prisma.bookingSeat.updateMany({ where: { bookingId: id }, data: { seatId: ids.seat8 } }),
+        prisma.seatAllocation.updateMany({ where: { bookingId: id }, data: { seatId: ids.seat8 } }),
+        prisma.booking.update({ where: { id }, data: { updatedAt: new Date() } }),
+      ]);
+      return Response.json({ client_secret: "test-session", intention_order_id: randomInt(1, 2 ** 40) });
+    });
+    const result = await request("/" + id + "/checkout/paymob-test", {});
+    assert.equal(result.status, 409);
+    assert.match(result.data.message, /booking changed/i);
+    assert.equal(await prisma.payment.count({ where: { bookingId: id } }), 0);
   });
 
 });
