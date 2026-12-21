@@ -47,6 +47,7 @@ test("customer snack pre-order API", {
   const menuEndpoint = origin + "/api/snacks";
   const token = jwt.sign({}, secret, { subject: ids.buyer });
   const otherToken = jwt.sign({}, secret, { subject: ids.other });
+  const sodaImageUrl = "https://example.test/soda.png";
   const later = (minutes) => new Date(Date.now() + minutes * 60_000);
   await prisma.user.createMany({ data: [ids.buyer, ids.other].map((id) => ({
     id, name: "Snack test user", email: id + "@example.com", passwordHash: "unused",
@@ -63,7 +64,7 @@ test("customer snack pre-order API", {
   } });
   await prisma.snack.createMany({ data: [
     { id: ids.popcorn, name: "Popcorn", price: "60.25", stockQuantity: 3 },
-    { id: ids.soda, name: "Soda", price: "25.50", stockQuantity: 4 },
+    { id: ids.soda, name: "Soda", price: "25.50", stockQuantity: 4, imageUrl: sodaImageUrl },
     { id: ids.hidden, name: "Hidden snack", price: "10", stockQuantity: 12, isAvailable: false },
   ] });
 
@@ -111,6 +112,7 @@ test("customer snack pre-order API", {
     assert.equal(status, 200);
     assert.ok(data.catalog.some(({ id }) => id === ids.popcorn));
     assert.ok(!data.catalog.some(({ id }) => id === ids.hidden));
+    assert.equal(data.catalog.find(({ id }) => id === ids.soda)?.imageUrl, sodaImageUrl);
     assert.equal(data.order, null);
   });
 
@@ -123,6 +125,7 @@ test("customer snack pre-order API", {
     assert.equal(result.data.order.status, "PENDING");
     assert.equal(result.data.snackSubtotal, "146.00");
     assert.equal(result.data.estimatedTotal, "296.00");
+    assert.equal(result.data.order.items.find(({ snackId }) => snackId === ids.soda)?.snack.imageUrl, sodaImageUrl);
     assert.deepEqual((await request()).data.order, result.data.order);
     assert.equal((await prisma.snack.findUniqueOrThrow({ where: { id: ids.popcorn } })).stockQuantity, 3);
     const booking = await prisma.booking.findUniqueOrThrow({ where: { id: ids.booking } });

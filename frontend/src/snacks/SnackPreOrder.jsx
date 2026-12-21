@@ -58,6 +58,7 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
     ...(order?.items ?? []).filter(({ snackId }) => !availableIds.has(snackId)).map((item) => ({
       id: item.snackId,
       name: item.snack.name,
+      imageUrl: item.snack.imageUrl,
       price: item.unitPrice,
       stockQuantity: 0,
     })),

@@ -1,14 +1,35 @@
+const { setTimeout: delay } = require("node:timers/promises");
 const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
 
 const bookings = Router();
 const HOLD_MS = 10 * 60 * 1000;
+const MAX_BOOKING_ATTEMPTS = 8;
 
 class BookingError extends Error {
   constructor(status, message) {
     super(message);
     this.status = status;
+  }
+}
+
+function isWriteConflict(error) {
+  return error.code === "P2034" ||
+    (error.name === "DriverAdapterError" && error.cause?.kind === "TransactionWriteConflict");
+}
+
+async function createBookingWithRetry(operation) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await prisma.$transaction(operation, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (!isWriteConflict(error) || attempt === MAX_BOOKING_ATTEMPTS) throw error;
+
+      // Stagger retries so competing reservations do not all retry together.
+      const backoff = Math.min(20 * 2 ** (attempt - 1), 160);
+      await delay(backoff + Math.floor(Math.random() * backoff));
+    }
   }
 }
 
@@ -166,7 +187,7 @@ bookings.post("/", requireAuth, async (req, res) => {
   }
 
   try {
-    const booking = await prisma.$transaction(async (tx) => {
+    const booking = await createBookingWithRetry(async (tx) => {
       const now = new Date();
       const showtime = await tx.showtime.findFirst({
         where: bookableShowtime(showtimeId, now),
@@ -212,14 +233,14 @@ bookings.post("/", requireAuth, async (req, res) => {
         select: { id: true, showtimeId: true, status: true, totalAmount: true, holdExpiresAt: true },
       });
       return created;
-    }, { isolationLevel: "Serializable" });
+    });
 
     return res.status(201).json({ booking });
   } catch (error) {
     if (error instanceof BookingError) {
       return res.status(error.status).json({ message: error.message });
     }
-    if (error.code === "P2002" || error.code === "P2034") {
+    if (error.code === "P2002" || isWriteConflict(error)) {
       return res.status(409).json({ message: "Seat availability changed. Please try again." });
     }
     console.error("Booking creation failed:", error.code ?? error.name);

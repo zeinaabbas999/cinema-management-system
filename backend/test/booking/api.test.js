@@ -160,4 +160,21 @@ test("seat selection and booking API", {
     assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
     assert.equal(await prisma.seatAllocation.count({ where: { showtimeId, seatId: seatIds[2] } }), 1);
   });
+  await t.test("concurrent requests for different seats can all reserve a hold", async () => {
+    const availableSeatIds = Array.from({ length: 8 }, () => randomUUID());
+    seatIds.push(...availableSeatIds);
+    await prisma.seat.createMany({
+      data: availableSeatIds.map((id, index) => ({ id, hallId, rowLabel: "B", seatNumber: index + 1 })),
+    });
+
+    const responses = await Promise.all(availableSeatIds.map(async (id, index) => {
+      const response = await reserve([id], index % 2 === 0 ? userId : otherUserId);
+      return { status: response.status, data: await response.json() };
+    }));
+    for (const { status, data } of responses) assert.equal(status, 201, JSON.stringify(data));
+    assert.equal(new Set(responses.map(({ data }) => data.booking.id)).size, availableSeatIds.length);
+    assert.equal(await prisma.seatAllocation.count({
+      where: { showtimeId, seatId: { in: availableSeatIds }, status: "HELD" },
+    }), availableSeatIds.length);
+  });
 });

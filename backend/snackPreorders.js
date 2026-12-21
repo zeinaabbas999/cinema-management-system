@@ -11,7 +11,7 @@ const orderFields = {
   totalAmount: true,
   items: {
     orderBy: { snackId: "asc" },
-    select: { snackId: true, quantity: true, unitPrice: true, snack: { select: { name: true } } },
+    select: { snackId: true, quantity: true, unitPrice: true, snack: { select: { name: true, imageUrl: true } } },
   },
 };
 
@@ -88,7 +88,7 @@ snacks.get("/", requireAuth, async (req, res) => {
     const catalog = await prisma.snack.findMany({
       where: { isAvailable: true, stockQuantity: { gt: 0 } },
       orderBy: [{ name: "asc" }, { id: "asc" }],
-      select: snackFields,
+      select: { ...snackFields, imageUrl: true },
     });
 
     return res.json({ catalog, ...summary(booking, booking.snackOrder) });
