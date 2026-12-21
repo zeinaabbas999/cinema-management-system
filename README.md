@@ -1,24 +1,24 @@
-# cinema-management-system
+# Cairo National Cinema
 
-A web-based Cinema Management System for movie browsing, seat reservations, ticket booking and cinema administration.
+Cairo National Cinema is a single-cinema management system for browsing films, scheduling screenings, reserving seats, ordering snacks, and issuing electronic tickets. Customers use the cinema site to book and manage visits. Staff and administrators use the admin workspace to manage bookings and cinema operations.
+
+**[Open the live cinema site on Azure](https://cinema-management-system-632006-a9ckd2ehcghgbyef.spaincentral-01.azurewebsites.net/)**
 
 ## Local setup
 
-### 1. Set up the backend and database
+The project uses React and Vite, Node.js and Express, and PostgreSQL with Prisma. GitHub Actions uses Node.js 22 and PostgreSQL 16 for CI. Use a recent Node.js 22 LTS release (22.13 or newer) and a PostgreSQL instance that supports `btree_gist`.
 
-Install Node.js and PostgreSQL, then create an empty local PostgreSQL database named `cinema_db`.
+### Backend
 
-From the repository root, run these commands in PowerShell:
+Create an empty **local** PostgreSQL database named `cinema_db`. From the repository root in PowerShell, run:
 
 ```powershell
-cd backend
+Set-Location backend
 npm ci
-Copy-Item .env.example .env
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 ```
 
-Open `backend/.env` and update `DATABASE_URL` with your local PostgreSQL username, password, port, and database name. Keep `.env` private and out of Git.
-
-From the `backend` folder, run:
+Set `DATABASE_URL` in `backend/.env` to your local PostgreSQL connection string and set `JWT_SECRET` to a unique, randomly generated secret of at least 32 bytes. Keep `.env` out of Git.
 
 ```powershell
 npx prisma migrate deploy
@@ -26,18 +26,27 @@ npx prisma generate
 npm run dev
 ```
 
-The backend defaults to `http://localhost:5000`. To check that it is running, open `http://localhost:5000/api/health`.
+The backend defaults to [localhost:5000](http://localhost:5000/api/health). If a migration cannot enable `btree_gist`, ask the database administrator to enable it.
 
-The migrations use the PostgreSQL `btree_gist` extension. If the migration reports a permissions error, ask your PostgreSQL administrator to enable it in your local database.
+To populate an empty local environment with demo films, halls, snacks, and accounts, run `node prisma/seed.js` from `backend` in another terminal. The seed is for local PostgreSQL. It creates shared demo accounts and keeps existing showtime dates on reruns.
 
-### 2. Start the frontend
+### Frontend
 
-Open a second terminal at the repository root and run:
+Open a second terminal at the repository root:
 
 ```powershell
-cd frontend
+Set-Location frontend
 npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser. Keep both terminals running while you work.
+Open [localhost:5173](http://localhost:5173). Keep both terminals running. The Vite development server proxies API and upload requests to the backend.
+
+## Testing and documentation
+
+- [Technical guide](docs/TECHNICAL_GUIDE.md) covers the architecture, booking and payment behavior, test commands, CI/CD, and performance checks.
+- [Project milestones](docs/MILESTONES.md) and [Scrum meeting notes](docs/SCRUM_MEETINGS.md) record the team's progress.
+- [Class diagram](docs/domain-class-diagram.drawio) and [use case diagram](docs/use-case-diagram.drawio) describe the data model and user roles.
+- The sequence diagrams cover [seat reservations](docs/sequence-reserve-seats.drawio), [checkout](docs/sequence-checkout.drawio), and [booking cancellation](docs/sequence-cancel-booking.drawio).
+
+GitHub Actions runs backend tests, frontend lint, and the frontend build on pull requests targeting `main`. A successful run after a push to `main` deploys the application to Azure. See the [workflow](.github/workflows/ci.yml) and [recent runs](https://github.com/zeinaabbas999/cinema-management-system/actions).
