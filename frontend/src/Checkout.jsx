@@ -9,8 +9,6 @@ export default function Checkout({ bookingId, token, onBack }) {
 function CheckoutContent({ bookingId, token, onBack }) {
   const [booking, setBooking] = useState(null);
   const [error, setError] = useState("");
-  const [method, setMethod] = useState("SIMULATED_CARD");
-  const [outcome, setOutcome] = useState("SUCCESS");
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [paymobAvailable, setPaymobAvailable] = useState(false);
@@ -31,19 +29,6 @@ function CheckoutContent({ bookingId, token, onBack }) {
       }).catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
   }, [endpoint, bookingId, token, refresh]);
-  async function pay() {
-    if (lock.current || !booking || booking.status !== "PENDING") return;
-    lock.current = true; setBusy(true); setError("");
-    try {
-      const response = await fetch(endpoint + "/confirm", { method: "POST",
-        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ method, outcome }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message);
-      setBooking(data.booking);
-    } catch (e) { setError(e.message); }
-    finally { lock.current = false; setBusy(false); }
-  }
   async function startPaymobTest() {
     if (lock.current || booking?.status !== "PENDING") return;
     lock.current = true;
@@ -100,17 +85,6 @@ function CheckoutContent({ bookingId, token, onBack }) {
         {pending && <fieldset className="checkout-snacks" aria-label="Optional snacks" disabled={busy}>
           <SnackPreOrder bookingId={bookingId} token={token} onOrderSaved={() => { setPaymobSession(null); setRefresh(x => x + 1); }} />
         </fieldset>}
-        <section>
-          <h2>Payment method</h2>
-          <fieldset className="customer-fields" disabled={!pending || busy}>
-            <legend>Simulated payment only</legend>
-              <div className="payment-methods">
-                <label><input type="radio" name="method" checked={method === "SIMULATED_CARD"} onChange={() => setMethod("SIMULATED_CARD")} /> Simulated card</label>
-                <label><input type="radio" name="method" checked={method === "SIMULATED_WALLET"} onChange={() => setMethod("SIMULATED_WALLET")} /> Simulated wallet</label>
-              </div>
-            <label>Payment outcome <select value={outcome} onChange={e => setOutcome(e.target.value)}><option value="SUCCESS">Successful payment</option><option value="FAILED">Failed payment</option></select></label>
-          </fieldset>
-        </section>
       </div>
       <section className="checkout-summary" aria-labelledby="checkout-summary-heading">
         <h2 id="checkout-summary-heading">Booking summary</h2>
@@ -120,20 +94,20 @@ function CheckoutContent({ bookingId, token, onBack }) {
           <dt>Total</dt><dd><strong>EGP {booking.total}</strong></dd>
         </dl>
         {error && <p role="alert">{error}</p>}
-        {pending && <p className="checkout-payment-note">Simulated payment. You won’t be charged.</p>}
+        {pending && !paymobAvailable && <p role="status">Paymob checkout is currently unavailable.</p>}
         {pending && paymobAvailable && <section>
-          <h3>Paymob Test</h3>
-          <p>After paying in the Paymob tab, return here and check your booking status.</p>
           <button type="button" disabled={busy} onClick={startPaymobTest}>Prepare Paymob checkout</button>
           {paymobSession && <p>
             <a href={paymobSession.checkoutUrl} target="_blank" rel="noopener noreferrer">
               Pay EGP {paymobSession.total} with Paymob Test (opens in a new tab)
             </a>
           </p>}
-          {paymobSession && <button type="button" onClick={() => setRefresh(value => value + 1)}>Check payment status</button>}
+          {paymobSession && <>
+            <p>After completing the test payment, return here to check your booking status.</p>
+            <button type="button" onClick={() => setRefresh(value => value + 1)}>Check payment status</button>
+          </>}
         </section>}
         <div className="customer-actions">
-          <button type="button" disabled={!pending || busy} onClick={pay}>{busy ? "Confirming…" : "Confirm booking"}</button>
           {pending && <button type="button" className="nav-secondary" disabled={busy} onClick={editSeats}>Edit seats</button>}
         </div>
       </section>
