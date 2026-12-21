@@ -61,6 +61,7 @@ enum PaymentStatus {
 enum PaymentMethod {
   SIMULATED_CARD
   SIMULATED_WALLET
+  PAYMOB_CARD
 }
 
 enum SnackOrderStatus {
@@ -308,6 +309,9 @@ model Payment {
   status PaymentStatus @default(PENDING)
 
   transactionRef String?   @unique
+  paymobOrderId       String? @unique
+  paymobTransactionId String? @unique
+  paymobIntegrationId Int?
   paidAt         DateTime?
   createdAt      DateTime  @default(now())
 

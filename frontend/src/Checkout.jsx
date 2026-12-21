@@ -13,6 +13,8 @@ function CheckoutContent({ bookingId, token, onBack }) {
   const [outcome, setOutcome] = useState("SUCCESS");
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [paymobAvailable, setPaymobAvailable] = useState(false);
+  const [paymobSession, setPaymobSession] = useState(null);
   const lock = useRef(false);
   const endpoint = "/api/bookings/" + encodeURIComponent(bookingId) + "/checkout";
   useEffect(() => {
@@ -22,7 +24,10 @@ function CheckoutContent({ bookingId, token, onBack }) {
       .then(async response => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.message);
-        if (!controller.signal.aborted) setBooking(data.booking);
+        if (!controller.signal.aborted) {
+          setBooking(data.booking);
+          setPaymobAvailable(data.paymobTestAvailable === true);
+        }
       }).catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
   }, [endpoint, bookingId, token, refresh]);
@@ -38,6 +43,27 @@ function CheckoutContent({ bookingId, token, onBack }) {
       setBooking(data.booking);
     } catch (e) { setError(e.message); }
     finally { lock.current = false; setBusy(false); }
+  }
+  async function startPaymobTest() {
+    if (lock.current || booking?.status !== "PENDING") return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    setPaymobSession(null);
+    try {
+      const response = await fetch(endpoint + "/paymob-test", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message);
+      setPaymobSession(data);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
   }
   if (!bookingId || !token) return <p>Sign in and select seats to begin checkout.</p>;
   if (!booking) return <section>
@@ -65,7 +91,7 @@ function CheckoutContent({ bookingId, token, onBack }) {
           </dl>
         </section>
         {pending && <fieldset className="checkout-snacks" aria-label="Optional snacks" disabled={busy}>
-          <SnackPreOrder bookingId={bookingId} token={token} onOrderSaved={() => setRefresh(x => x + 1)} />
+          <SnackPreOrder bookingId={bookingId} token={token} onOrderSaved={() => { setPaymobSession(null); setRefresh(x => x + 1); }} />
         </fieldset>}
         <section>
           <h2>Payment method</h2>
@@ -88,6 +114,17 @@ function CheckoutContent({ bookingId, token, onBack }) {
         </dl>
         {error && <p role="alert">{error}</p>}
         {pending && <p className="checkout-payment-note">Simulated payment. You won’t be charged.</p>}
+        {pending && paymobAvailable && <section>
+          <h3>Paymob Test</h3>
+          <p>After paying in the Paymob tab, return here and check your booking status.</p>
+          <button type="button" disabled={busy} onClick={startPaymobTest}>Prepare Paymob checkout</button>
+          {paymobSession && <p>
+            <a href={paymobSession.checkoutUrl} target="_blank" rel="noopener noreferrer">
+              Pay EGP {paymobSession.total} with Paymob Test (opens in a new tab)
+            </a>
+          </p>}
+          {paymobSession && <button type="button" onClick={() => setRefresh(value => value + 1)}>Check payment status</button>}
+        </section>}
         <div className="customer-actions">
           <button type="button" disabled={!pending || busy} onClick={pay}>{busy ? "Confirming…" : "Confirm booking"}</button>
           {onBack && <button type="button" className="nav-secondary" disabled={busy} onClick={onBack}>Back</button>}

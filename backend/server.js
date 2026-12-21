@@ -369,6 +369,7 @@ app.use("/api/waitlist", require("./waitlist"));
 app.use("/api/admin/movies", require("./adminMovies"));
 app.use("/api/bookings/:bookingId/snacks", snacks);
 app.use("/api/snacks", snackMenu);
+app.post("/api/paymob/webhook", require("./checkout").paymobWebhook);
 app.use("/api/bookings/:bookingId/checkout", require("./checkout"));
 app.use("/api/admin/snacks", require("./adminSnacks"));
 app.use("/api/admin/halls", require("./adminHalls"));
