@@ -1,0 +1,195 @@
+﻿<mxfile host="app.diagrams.net" agent="Codex">
+  <diagram id="use-case" name="Use-case diagram">
+    <mxGraphModel dx="910" dy="640" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1060" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="v2" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;fontSize=21;fontStyle=1;" value="Use-case diagram" vertex="1">
+          <mxGeometry height="43" width="1512" x="44" y="24" as="geometry" />
+        </mxCell>
+        <mxCell id="v5" parent="1" style="fontFamily=Helvetica;rounded=0;html=0;strokeColor=#000000;strokeWidth=1;fillColor=none;" value="" vertex="1">
+          <mxGeometry height="817" width="1134" x="233" y="134" as="geometry" />
+        </mxCell>
+        <mxCell id="v6" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=16;fontStyle=1;" value="Cairo National Cinema" vertex="1">
+          <mxGeometry height="30" width="1070" x="252" y="140" as="geometry" />
+        </mxCell>
+        <mxCell id="v7" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;" value="Public site" vertex="1">
+          <mxGeometry height="20" width="300" x="285" y="174" as="geometry" />
+        </mxCell>
+        <mxCell id="v8" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;" value="Customer account and booking" vertex="1">
+          <mxGeometry height="20" width="370" x="285" y="438" as="geometry" />
+        </mxCell>
+        <mxCell id="v9" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;" value="Administration" vertex="1">
+          <mxGeometry height="20" width="310" x="1010" y="174" as="geometry" />
+        </mxCell>
+        <mxCell id="v10" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;fontColor=#000000;fontStyle=1;fontSize=12;" value="Booking operations" vertex="1">
+          <mxGeometry height="22" width="327" x="930" y="688" as="geometry" />
+        </mxCell>
+        <mxCell id="visitor" parent="1" style="fontFamily=Helvetica;shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=0;outlineConnect=0;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=15;fontStyle=1;" value="Site visitor" vertex="1">
+          <mxGeometry height="84" width="64" x="94" y="254" as="geometry" />
+        </mxCell>
+        <mxCell id="customer" parent="1" style="fontFamily=Helvetica;shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=0;outlineConnect=0;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=15;fontStyle=1;" value="Customer" vertex="1">
+          <mxGeometry height="84" width="64" x="94" y="662" as="geometry" />
+        </mxCell>
+        <mxCell id="admin" parent="1" style="fontFamily=Helvetica;shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=0;outlineConnect=0;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=15;fontStyle=1;" value="Administrator" vertex="1">
+          <mxGeometry height="84" width="64" x="1442" y="364" as="geometry" />
+        </mxCell>
+        <mxCell id="staff" parent="1" style="fontFamily=Helvetica;shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=0;outlineConnect=0;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=15;fontStyle=1;" value="Staff" vertex="1">
+          <mxGeometry height="84" width="64" x="1442" y="770" as="geometry" />
+        </mxCell>
+        <mxCell id="browse" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Browse movies and showtimes" vertex="1">
+          <mxGeometry height="43" width="270" x="310" y="195" as="geometry" />
+        </mxCell>
+        <mxCell id="seatmap" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="View seat availability" vertex="1">
+          <mxGeometry height="43" width="270" x="310" y="244" as="geometry" />
+        </mxCell>
+        <mxCell id="snacks" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Browse snacks and drinks" vertex="1">
+          <mxGeometry height="43" width="270" x="310" y="293" as="geometry" />
+        </mxCell>
+        <mxCell id="signin" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Sign in" vertex="1">
+          <mxGeometry height="43" width="270" x="310" y="342" as="geometry" />
+        </mxCell>
+        <mxCell id="profile" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="View and edit own profile" vertex="1">
+          <mxGeometry height="53" width="310" x="310" y="466" as="geometry" />
+        </mxCell>
+        <mxCell id="history" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="View own booking history" vertex="1">
+          <mxGeometry height="53" width="310" x="310" y="530" as="geometry" />
+        </mxCell>
+        <mxCell id="reserve" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Reserve seats" vertex="1">
+          <mxGeometry height="53" width="310" x="310" y="594" as="geometry" />
+        </mxCell>
+        <mxCell id="preorder" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Add or change snack pre-order" vertex="1">
+          <mxGeometry height="53" width="310" x="310" y="658" as="geometry" />
+        </mxCell>
+        <mxCell id="checkout" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Confirm simulated checkout" vertex="1">
+          <mxGeometry height="53" width="310" x="310" y="722" as="geometry" />
+        </mxCell>
+        <mxCell id="tickets" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="View e-tickets and QR codes" vertex="1">
+          <mxGeometry height="53" width="310" x="310" y="786" as="geometry" />
+        </mxCell>
+        <mxCell id="waitlist" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Join, view or leave waitlist" vertex="1">
+          <mxGeometry height="53" width="310" x="310" y="850" as="geometry" />
+        </mxCell>
+        <mxCell id="dashboard" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="View operations dashboard" vertex="1">
+          <mxGeometry height="53" width="300" x="1015" y="201" as="geometry" />
+        </mxCell>
+        <mxCell id="movies" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Manage movies and posters" vertex="1">
+          <mxGeometry height="53" width="300" x="1015" y="264" as="geometry" />
+        </mxCell>
+        <mxCell id="halls" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Manage halls and seats" vertex="1">
+          <mxGeometry height="53" width="300" x="1015" y="327" as="geometry" />
+        </mxCell>
+        <mxCell id="showtimes" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Schedule and edit showtimes" vertex="1">
+          <mxGeometry height="53" width="300" x="1015" y="390" as="geometry" />
+        </mxCell>
+        <mxCell id="stock" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Manage snack inventory" vertex="1">
+          <mxGeometry height="53" width="300" x="1015" y="453" as="geometry" />
+        </mxCell>
+        <mxCell id="orders" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="View and update snack orders" vertex="1">
+          <mxGeometry height="53" width="300" x="1015" y="516" as="geometry" />
+        </mxCell>
+        <mxCell id="users" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Manage user roles and access" vertex="1">
+          <mxGeometry height="53" width="300" x="1015" y="579" as="geometry" />
+        </mxCell>
+        <mxCell id="review" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Search and view bookings" vertex="1">
+          <mxGeometry height="53" width="343" x="930" y="723" as="geometry" />
+        </mxCell>
+        <mxCell id="cancel" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Cancel an eligible booking" vertex="1">
+          <mxGeometry height="53" width="343" x="930" y="817" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" edge="1" parent="1" source="visitor" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=1;exitY=0.2;entryX=0;entryY=0.5;" target="browse" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" edge="1" parent="1" source="visitor" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=1;exitY=0.34;entryX=0;entryY=0.5;" target="seatmap" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" edge="1" parent="1" source="visitor" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=1;exitY=0.48000000000000004;entryX=0;entryY=0.5;" target="snacks" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" edge="1" parent="1" source="visitor" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=1;exitY=0.6200000000000001;entryX=0;entryY=0.5;" target="signin" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" edge="1" parent="1" source="customer" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=1;exitY=0.16;entryX=0;entryY=0.5;" target="profile" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e16" edge="1" parent="1" source="customer" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=1;exitY=0.27;entryX=0;entryY=0.5;" target="history" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" edge="1" parent="1" source="customer" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=1;exitY=0.38;entryX=0;entryY=0.5;" target="reserve" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e18" edge="1" parent="1" source="customer" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=1;exitY=0.49;entryX=0;entryY=0.5;" target="preorder" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" edge="1" parent="1" source="customer" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=1;exitY=0.6;entryX=0;entryY=0.5;" target="checkout" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e20" edge="1" parent="1" source="customer" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=1;exitY=0.7100000000000001;entryX=0;entryY=0.5;" target="tickets" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e21" edge="1" parent="1" source="customer" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=1;exitY=0.8200000000000001;entryX=0;entryY=0.5;" target="waitlist" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e22" edge="1" parent="1" source="admin" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=0;exitY=0.16;entryX=1;entryY=0.5;" target="dashboard" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e23" edge="1" parent="1" source="admin" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=0;exitY=0.25;entryX=1;entryY=0.5;" target="movies" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e24" edge="1" parent="1" source="admin" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=0;exitY=0.33999999999999997;entryX=1;entryY=0.5;" target="halls" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e25" edge="1" parent="1" source="admin" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=0;exitY=0.43000000000000005;entryX=1;entryY=0.5;" target="showtimes" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e26" edge="1" parent="1" source="admin" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=0;exitY=0.52;entryX=1;entryY=0.5;" target="stock" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e27" edge="1" parent="1" source="admin" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=0;exitY=0.61;entryX=1;entryY=0.5;" target="orders" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e28" edge="1" parent="1" source="admin" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=0;exitY=0.7000000000000001;entryX=1;entryY=0.5;" target="users" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e29" edge="1" parent="1" source="staff" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=0;exitY=0.28;entryX=1;entryY=0.5;" target="review" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e30" edge="1" parent="1" source="staff" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=0;exitY=0.72;entryX=1;entryY=0.5;" target="cancel" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e31" edge="1" parent="1" source="admin" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=0;exitY=0.84;entryX=1;entryY=0.31;edgeStyle=segmentEdgeStyle;" target="review" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1394" y="438" />
+              <mxPoint x="1394" y="741" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e32" edge="1" parent="1" source="admin" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=0;exitY=0.95;entryX=1;entryY=0.27;edgeStyle=segmentEdgeStyle;" target="cancel" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1379" y="448" />
+              <mxPoint x="1379" y="830" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e33" edge="1" parent="1" source="customer" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=1;exitY=0.92;entryX=0;entryY=0.54;edgeStyle=segmentEdgeStyle;" target="cancel" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="206" y="749" />
+              <mxPoint x="206" y="925" />
+              <mxPoint x="882" y="925" />
+              <mxPoint x="882" y="839" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="register" parent="1" style="fontFamily=Helvetica;ellipse;html=0;whiteSpace=wrap;fontSize=14;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;" value="Register customer account" vertex="1">
+          <mxGeometry height="43" width="270" x="310" y="391" as="geometry" />
+        </mxCell>
+        <mxCell id="register-edge" edge="1" parent="1" source="visitor" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;strokeWidth=1.1;exitX=1;exitY=.78;entryX=0;entryY=.5;" target="register" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

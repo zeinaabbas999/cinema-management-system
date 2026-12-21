@@ -1,0 +1,220 @@
+<mxfile host="app.diagrams.net" agent="Codex">
+  <diagram id="seq-checkout" name="Sequence - Checkout">
+    <mxGraphModel dx="910" dy="640" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1480" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="v2" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;fontSize=21;fontStyle=1;" value="Simulated checkout and e-tickets" vertex="1">
+          <mxGeometry height="43" width="1392" x="44" y="24" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="1" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;dashed=1;dashPattern=5 5;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="125" y="168" as="sourcePoint" />
+            <mxPoint x="125" y="996" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v6" parent="1" style="fontFamily=Helvetica;rounded=0;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=14;fontStyle=1;" value="Customer&#xa;actor" vertex="1">
+          <mxGeometry height="51" width="200" x="25" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="1" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;dashed=1;dashPattern=5 5;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="535" y="168" as="sourcePoint" />
+            <mxPoint x="535" y="996" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v8" parent="1" style="fontFamily=Helvetica;rounded=0;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=14;fontStyle=1;" value="React · Checkout&#xa;browser" vertex="1">
+          <mxGeometry height="51" width="200" x="435" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" edge="1" parent="1" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;dashed=1;dashPattern=5 5;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="168" as="sourcePoint" />
+            <mxPoint x="945" y="996" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v10" parent="1" style="fontFamily=Helvetica;rounded=0;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=14;fontStyle=1;" value="Express · checkout / snacks&#xa;API" vertex="1">
+          <mxGeometry height="51" width="200" x="845" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" edge="1" parent="1" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;dashed=1;dashPattern=5 5;strokeColor=#000000;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1355" y="168" as="sourcePoint" />
+            <mxPoint x="1355" y="996" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v12" parent="1" style="fontFamily=Helvetica;rounded=0;html=0;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=14;fontStyle=1;" value="Prisma / PostgreSQL&#xa;data store" vertex="1">
+          <mxGeometry height="51" width="200" x="1255" y="126" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="125" y="211" as="sourcePoint" />
+            <mxPoint x="535" y="211" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v14" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="Open checkout for the held booking" vertex="1">
+          <mxGeometry height="24" width="396" x="132" y="185" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="535" y="250" as="sourcePoint" />
+            <mxPoint x="945" y="250" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v16" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="GET /api/bookings/:bookingId/checkout" vertex="1">
+          <mxGeometry height="24" width="396" x="542" y="224" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="288" as="sourcePoint" />
+            <mxPoint x="1355" y="288" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v18" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="Read booking by ID and signed-in user ID" vertex="1">
+          <mxGeometry height="24" width="396" x="952" y="262" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=open;dashed=1;dashPattern=5 4;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="324" as="sourcePoint" />
+            <mxPoint x="535" y="324" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v20" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="200 · booking summary and server-calculated totals" vertex="1">
+          <mxGeometry height="24" width="396" x="542" y="298" as="geometry" />
+        </mxCell>
+        <mxCell id="v21" parent="1" style="fontFamily=Helvetica;rounded=0;html=0;strokeWidth=1;strokeColor=#000000;fillColor=none;" value="" vertex="1">
+          <mxGeometry height="184" width="1436" x="22" y="339" as="geometry" />
+        </mxCell>
+        <mxCell id="v22" parent="1" style="fontFamily=Helvetica;rounded=0;html=0;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=13;" value="opt" vertex="1">
+          <mxGeometry height="23" width="53" x="22" y="339" as="geometry" />
+        </mxCell>
+        <mxCell id="v23" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;fontSize=13;fontStyle=1;labelBackgroundColor=#ffffff;" value="Customer edits snack quantities while the booking is pending" vertex="1">
+          <mxGeometry height="23" width="1364" x="85" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="e24" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="535" y="387" as="sourcePoint" />
+            <mxPoint x="945" y="387" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v25" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="PUT /api/bookings/:bookingId/snacks · items" vertex="1">
+          <mxGeometry height="24" width="396" x="542" y="361" as="geometry" />
+        </mxCell>
+        <mxCell id="e26" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="430" as="sourcePoint" />
+            <mxPoint x="1355" y="430" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v27" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="Validate price and stock; save pending snack draft" vertex="1">
+          <mxGeometry height="24" width="396" x="952" y="404" as="geometry" />
+        </mxCell>
+        <mxCell id="e28" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=open;dashed=1;dashPattern=5 4;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="477" as="sourcePoint" />
+            <mxPoint x="535" y="477" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v29" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="200 · updated snack and booking totals" vertex="1">
+          <mxGeometry height="24" width="396" x="542" y="451" as="geometry" />
+        </mxCell>
+        <mxCell id="e30" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="125" y="565" as="sourcePoint" />
+            <mxPoint x="535" y="565" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v31" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="Choose simulated card or wallet and a test outcome" vertex="1">
+          <mxGeometry height="24" width="396" x="132" y="539" as="geometry" />
+        </mxCell>
+        <mxCell id="e32" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="535" y="605" as="sourcePoint" />
+            <mxPoint x="945" y="605" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v33" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="POST /api/bookings/:bookingId/checkout/confirm" vertex="1">
+          <mxGeometry height="24" width="396" x="542" y="579" as="geometry" />
+        </mxCell>
+        <mxCell id="e34" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="648" as="sourcePoint" />
+            <mxPoint x="1355" y="648" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v35" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="Serializable transaction · recheck hold, seats and snack stock/price" vertex="1">
+          <mxGeometry height="24" width="396" x="952" y="622" as="geometry" />
+        </mxCell>
+        <mxCell id="v36" parent="1" style="fontFamily=Helvetica;rounded=0;html=0;strokeWidth=1;strokeColor=#000000;fillColor=none;" value="" vertex="1">
+          <mxGeometry height="324" width="1436" x="22" y="670" as="geometry" />
+        </mxCell>
+        <mxCell id="v37" parent="1" style="fontFamily=Helvetica;rounded=0;html=0;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontStyle=1;fontSize=13;" value="alt" vertex="1">
+          <mxGeometry height="23" width="53" x="22" y="670" as="geometry" />
+        </mxCell>
+        <mxCell id="v38" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;fontSize=13;fontStyle=1;labelBackgroundColor=#ffffff;" value="Simulated outcome is SUCCESS" vertex="1">
+          <mxGeometry height="23" width="1364" x="85" y="671" as="geometry" />
+        </mxCell>
+        <mxCell id="e39" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="724" as="sourcePoint" />
+            <mxPoint x="1355" y="724" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v40" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="Confirm booking and allocations; if ordered, deduct stock and confirm snacks" vertex="1">
+          <mxGeometry height="24" width="396" x="952" y="698" as="geometry" />
+        </mxCell>
+        <mxCell id="e41" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="767" as="sourcePoint" />
+            <mxPoint x="1355" y="767" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v42" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="Insert SUCCESS payment and one ticket per BookingSeat" vertex="1">
+          <mxGeometry height="24" width="396" x="952" y="741" as="geometry" />
+        </mxCell>
+        <mxCell id="e43" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=open;dashed=1;dashPattern=5 4;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="806" as="sourcePoint" />
+            <mxPoint x="535" y="806" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v44" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="200 · confirmed booking with ticket codes" vertex="1">
+          <mxGeometry height="24" width="396" x="542" y="780" as="geometry" />
+        </mxCell>
+        <mxCell id="e45" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="535" y="845" as="sourcePoint" />
+            <mxPoint x="125" y="845" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v46" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="Render confirmation and generate QR codes from ticket codes" vertex="1">
+          <mxGeometry height="24" width="396" x="132" y="819" as="geometry" />
+        </mxCell>
+        <mxCell id="e47" edge="1" parent="1" style="fontFamily=Helvetica;endArrow=none;strokeColor=#000000;dashed=1;dashPattern=4 4;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="22" y="863" as="sourcePoint" />
+            <mxPoint x="1458" y="863" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v48" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;fontSize=13;fontStyle=1;labelBackgroundColor=#ffffff;" value="[Simulated outcome is FAILED]" vertex="1">
+          <mxGeometry height="23" width="1416" x="32" y="864" as="geometry" />
+        </mxCell>
+        <mxCell id="e49" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=block;endFill=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="914" as="sourcePoint" />
+            <mxPoint x="1355" y="914" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v50" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="Insert FAILED payment attempt; leave hold active until expiry" vertex="1">
+          <mxGeometry height="24" width="396" x="952" y="888" as="geometry" />
+        </mxCell>
+        <mxCell id="e51" edge="1" parent="1" style="fontFamily=Helvetica;strokeColor=#000000;strokeWidth=1.15;endArrow=open;dashed=1;dashPattern=5 4;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="945" y="960" as="sourcePoint" />
+            <mxPoint x="535" y="960" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="v52" parent="1" style="fontFamily=Helvetica;text;html=0;whiteSpace=wrap;align=left;verticalAlign=middle;spacing=0;fontSize=14;fontColor=#000000;align=center;fontSize=13;labelBackgroundColor=#ffffff;" value="402 · can retry before hold expires" vertex="1">
+          <mxGeometry height="24" width="396" x="542" y="934" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
