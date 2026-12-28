@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
+import { toCairoDateTime, fromCairoDateTime, cairoShowtimeFormat } from "./cairoShowtime";
 
 const API_URL = "/api/admin/showtimes";
 
@@ -10,12 +11,6 @@ const EMPTY_FORM = {
   startTime: "",
   basePrice: "",
 };
-
-function toLocalDateTime(value) {
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
-}
 
 export default function ShowtimeScheduling({ token }) {
   const [showtimes, setShowtimes] = useState([]);
@@ -108,6 +103,7 @@ export default function ShowtimeScheduling({ token }) {
 
       const showtimeData = {
         ...form,
+        startTime: fromCairoDateTime(form.startTime),
         basePrice: Number(form.basePrice),
       };
 
@@ -143,7 +139,7 @@ export default function ShowtimeScheduling({ token }) {
     setForm({
       movieId: showtime.movieId,
       hallId: showtime.hallId,
-      startTime: toLocalDateTime(showtime.startTime),
+      startTime: toCairoDateTime(showtime.startTime),
       basePrice: String(showtime.basePrice),
     });
 
@@ -205,7 +201,7 @@ export default function ShowtimeScheduling({ token }) {
             </select>
           </div>
           <div className="admin-editor-field">
-            <label htmlFor="startTime">Start Time *</label>
+            <label htmlFor="startTime">Start Time (Cairo) *</label>
             <input
               id="startTime"
               name="startTime"
@@ -257,8 +253,8 @@ export default function ShowtimeScheduling({ token }) {
               <tr>
                 <th>Movie</th>
                 <th>Hall</th>
-                <th>Start Time</th>
-                <th>End Time</th>
+                <th>Start Time (Cairo)</th>
+                <th>End Time (Cairo)</th>
                 <th>Ticket Price</th>
                 <th>Status</th>
                 <th>Actions</th>
@@ -270,8 +266,8 @@ export default function ShowtimeScheduling({ token }) {
                 <tr key={showtime.id}>
                   <td>{showtime.movie.title}</td>
                   <td>{showtime.hall.name}</td>
-                  <td>{new Date(showtime.startTime).toLocaleString()}</td>
-                  <td>{new Date(showtime.endTime).toLocaleString()}</td>
+                  <td>{cairoShowtimeFormat.format(new Date(showtime.startTime))}</td>
+                  <td>{cairoShowtimeFormat.format(new Date(showtime.endTime))}</td>
                   <td className="table-amount">{Number(showtime.basePrice).toFixed(2)}</td>
                   <td><StatusBadge status={showtime.status} /></td>
                   <td>
