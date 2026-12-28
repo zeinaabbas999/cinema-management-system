@@ -13,8 +13,8 @@ export default function NotificationsSection({ apiBase = "", token = "" }) {
     if (token) h.Authorization = `Bearer ${token}`;
     return h;
   }, [token]);
-  const loadNotifications = useCallback(async ({ signal } = {}) => {
-    setLoading(true);
+  const loadNotifications = useCallback(async ({ signal, background = false } = {}) => {
+    if (!background) setLoading(true);
     setError("");
     try {
       const res = await fetch(`${apiBase}/api/notifications`, {
@@ -41,9 +41,12 @@ export default function NotificationsSection({ apiBase = "", token = "" }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    const timer = setTimeout(() => {
-      void loadNotifications({ signal: controller.signal });
-    }, 0);
+    let timer;
+    async function refresh(background) {
+      await loadNotifications({ signal: controller.signal, background });
+      if (!controller.signal.aborted) timer = setTimeout(() => refresh(true), 15000);
+    }
+    timer = setTimeout(() => refresh(false), 0);
     return () => {
       clearTimeout(timer);
       controller.abort();

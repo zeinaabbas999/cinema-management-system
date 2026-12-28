@@ -33,6 +33,7 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
         prisma.movie.deleteMany({where:{id:ids.movie}}),
         prisma.hall.deleteMany({where:{id:ids.hall}}),
         prisma.snack.deleteMany({where:{id:ids.snack}}),
+        prisma.notification.deleteMany({where:{userId:{in:[ids.buyer,ids.other]}}}),
         prisma.user.deleteMany({where:{id:{in:[ids.buyer,ids.other]}}}),
       ]);
     } finally { await prisma.$disconnect(); }
@@ -68,6 +69,7 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
     assert.equal((await request(path+"/confirm",{...pay,outcome:"FAILED"})).status,402);
     assert.equal((await prisma.booking.findUnique({where:{id:bookingId}})).status,"PENDING");
     assert.equal(await prisma.ticket.count({where:{bookingSeat:{bookingId}}}),0);
+    assert.equal(await prisma.notification.count({where:{userId:ids.buyer,type:"BOOKING_CONFIRMED"}}),0);
     assert.equal(await prisma.payment.count({where:{bookingId,status:"FAILED"}}),1);
   });
   await t.test("stock conflict rolls back; valid checkout confirms and issues tickets once",async()=>{
@@ -84,6 +86,7 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
     assert.equal((await request(path+"/confirm",pay)).status,200);
     assert.equal(await prisma.payment.count({where:{bookingId,status:"SUCCESS"}}),1);
     assert.equal(await prisma.ticket.count({where:{bookingSeat:{bookingId}}}),2);
+    assert.equal(await prisma.notification.count({where:{userId:ids.buyer,type:"BOOKING_CONFIRMED",message:{contains:bookingId}}}),1);
   });
   await t.test("expired holds cannot be paid",async()=>{
     const id=await hold([ids.seat3]);
@@ -164,6 +167,7 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
 
     assert.equal((await send()).status, 200);
     assert.deepEqual((await request(checkoutPath)).data.booking.tickets, confirmed.tickets);
+    assert.equal(await prisma.notification.count({where:{userId:ids.buyer,type:"BOOKING_CONFIRMED",message:{contains:id}}}),1);
   });
 
   await t.test("declined Paymob checkout allows editing and cannot confirm the edited booking", async () => {

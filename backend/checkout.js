@@ -165,6 +165,12 @@ async function confirmSeatsAndIssueTickets(tx, b, { ids, total, snackTotal }) {
   }
   if (b.snackOrder) await tx.snackOrder.update({ where: { bookingId: b.id }, data: { status: "CONFIRMED", totalAmount: snackTotal } });
   await tx.ticket.createMany({ data: b.bookingSeats.map(s => ({ bookingSeatId: s.id, ticketCode: randomUUID() })) });
+  await tx.notification.create({ data: {
+    userId: b.userId,
+    type: "BOOKING_CONFIRMED",
+    title: "Booking confirmed",
+    message: `Your booking (${b.id}) for ${b.showtime.movie.title} is confirmed. Your e-tickets are available in My Bookings.`,
+  } });
 }
 
 checkout.post("/confirm", async (req, res) => {
