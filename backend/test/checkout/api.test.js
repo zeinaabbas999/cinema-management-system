@@ -145,7 +145,9 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
     const checkoutPath = "/" + id + "/checkout";
     assert.equal((await send({}, true)).status, 401);
     assert.equal((await send({ amount_cents: 1 })).status, 400);
-    assert.equal((await send({ success: false, error_occured: true })).status, 200);
+    const declined = await paymobFixture(id);
+    assert.equal((await declined.send({ success: false, error_occured: true })).status, 200);
+    assert.equal((await prisma.payment.findUnique({ where: { id: declined.payment.id } })).status, "FAILED");
     const pending = (await request(checkoutPath)).data.booking;
     assert.equal(pending.status, "PENDING");
     assert.equal(pending.tickets.length, 0);
@@ -162,6 +164,18 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
 
     assert.equal((await send()).status, 200);
     assert.deepEqual((await request(checkoutPath)).data.booking.tickets, confirmed.tickets);
+  });
+
+  await t.test("declined Paymob checkout allows editing and cannot confirm the edited booking", async () => {
+    const id = await hold([ids.seat3]);
+    const { send, payment } = await paymobFixture(id);
+    assert.equal((await request("/" + id + "/seats", { seatIds: [ids.seat8] }, ids.buyer, "PATCH")).status, 409);
+    assert.equal((await send({ success: false, error_occured: true })).status, 200);
+    assert.equal((await prisma.payment.findUnique({ where: { id: payment.id } })).status, "FAILED");
+    assert.equal((await request("/" + id + "/seats", { seatIds: [ids.seat8] }, ids.buyer, "PATCH")).status, 200);
+    assert.equal((await send()).status, 200);
+    assert.equal((await request("/" + id + "/checkout")).data.booking.status, "PENDING");
+    await prisma.booking.update({ where: { id }, data: { holdExpiresAt: new Date(0) } });
   });
 
   await t.test("late Paymob callback cannot confirm a seat reassigned to another customer", async () => {

@@ -182,7 +182,8 @@ async function paymobWebhook(req, res) {
   if (!config || !hasTestCheckout()) return res.sendStatus(503);
   if (!verifyTransaction(req.body, req.query.hmac, config.secret)) return res.sendStatus(401);
   const event = req.body.obj;
-  if (event.pending !== false || event.success !== true || event.error_occured !== false ||
+  if (event.pending !== false || typeof event.success !== "boolean" ||
+      (event.success && event.error_occured !== false) ||
       event.has_parent_transaction !== false || event.is_auth !== false ||
       event.is_voided !== false || event.is_refunded !== false) return res.sendStatus(200);
   if (!Number.isSafeInteger(event.id) || event.id <= 0 ||
@@ -197,11 +198,20 @@ async function paymobWebhook(req, res) {
         !payment.amount.mul(100).eq(event.amount_cents)) return res.sendStatus(400);
 
     const transactionId = String(event.id);
+    if (!event.success) {
+      await prisma.payment.updateMany({
+        where: { id: payment.id, status: "PENDING", paymobTransactionId: null },
+        data: { status: "FAILED", paymobTransactionId: transactionId },
+      });
+      return res.sendStatus(200);
+    }
     const settled = { paymobTransactionId: transactionId, paidAt: new Date(), status: "SUCCESS" };
     try {
       await checkoutTransaction(async tx => {
         const b = await tx.booking.findUnique({ where: { id: payment.bookingId }, include });
         const current = b?.payments.find(item => item.id === payment.id);
+        // A declined checkout can be replaced after a seat edit. Never confirm from that old order.
+        if (current?.status === "FAILED") return;
         if (current?.paymobTransactionId === transactionId) return;
         if (!current || current.paymobTransactionId) throw new Problem(400, "Payment already recorded.");
         const quote = validateHoldAndPrice(b);
@@ -214,7 +224,7 @@ async function paymobWebhook(req, res) {
       // Paymob reported success, but the booking can no longer be fulfilled.
       // Keep the payment for reconciliation and leave the seats untouched.
       const result = await prisma.payment.updateMany({
-        where: { id: payment.id, paymobTransactionId: null }, data: settled,
+        where: { id: payment.id, status: "PENDING", paymobTransactionId: null }, data: settled,
       });
       if (result.count) console.warn("Paymob Test payment requires review:", payment.id);
     }
