@@ -156,7 +156,7 @@ function App() {
     </section>;
   } else if (pathname === "/account") {
     page = <section className="cinema-container account-page">
-      <CustomerAccount token={token} onProfileUpdated={(user) => setSession((active) =>
+      <CustomerAccount token={token} onOpenCheckout={openCheckout} onProfileUpdated={(user) => setSession((active) =>
         active && { ...active, user }
       )} />
     </section>;

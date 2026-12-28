@@ -36,6 +36,10 @@ async function createBookingWithRetry(operation) {
 // Release only expired customer booking holds, never waitlist offers.
 // Keep booking-seat history for later reporting and cancellation.
 async function releaseExpiredHolds(tx, showtimeId, now) {
+  // Clean up orphaned holds created by the former waitlist acceptance flow.
+  await tx.seatAllocation.deleteMany({
+    where: { showtimeId, bookingId: null, waitlistOfferId: { not: null }, status: "HELD", expiresAt: { lte: now } },
+  });
   const expired = await tx.booking.findMany({
     where: { showtimeId, status: "PENDING", holdExpiresAt: { lte: now } },
     select: { id: true },

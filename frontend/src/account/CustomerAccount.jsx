@@ -3,6 +3,7 @@ import BookingCancelButton from "../BookingCancelButton";
 import { TicketGrid } from "../ETickets";
 import StatusBadge from "../components/StatusBadge";
 import NotificationsSection from "./NotificationsSection";
+import WaitlistPanel from "../WaitlistPanel";
 
 const showtimeFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo",
@@ -41,12 +42,12 @@ function useAccountData(token, path) {
   };
 }
 
-export default function CustomerAccount({ token, onProfileUpdated }) {
+export default function CustomerAccount({ token, onProfileUpdated, onOpenCheckout }) {
   if (!token) return <p>Sign in to view your account and bookings.</p>;
-  return <AccountContent key={token} token={token} onProfileUpdated={onProfileUpdated} />;
+  return <AccountContent key={token} token={token} onProfileUpdated={onProfileUpdated} onOpenCheckout={onOpenCheckout} />;
 }
 
-function AccountContent({ token, onProfileUpdated }) {
+function AccountContent({ token, onProfileUpdated, onOpenCheckout }) {
   const [view, setView] = useState("details");
 
   return (
@@ -59,10 +60,14 @@ function AccountContent({ token, onProfileUpdated }) {
           onClick={() => setView("bookings")}>My Bookings</button>
         <button type="button" aria-current={view === "notifications" ? "page" : undefined}
           onClick={() => setView("notifications")}>Notifications</button>
+        <button type="button" aria-current={view === "waitlist" ? "page" : undefined}
+          onClick={() => setView("waitlist")}>Waitlist</button>
       </nav>
       {view === "details" ? (
         <AccountDetails token={token} onProfileUpdated={onProfileUpdated} />
-      ) : view === "bookings" ? <MyBookings token={token} /> : <NotificationsSection token={token} />}
+      ) : view === "bookings" ? <MyBookings token={token} onOpenCheckout={onOpenCheckout} /> : view === "notifications" ? (
+        <NotificationsSection token={token} />
+      ) : <WaitlistPanel token={token} onUpdated={result => { if (result.bookingId) onOpenCheckout(result.bookingId); }} />}
     </section>
   );
 }
@@ -164,7 +169,7 @@ function ProfileEditor({ user, token, onProfileUpdated }) {
   );
 }
 
-function MyBookings({ token }) {
+function MyBookings({ token, onOpenCheckout }) {
   const [page, setPage] = useState(1);
   const [message, setMessage] = useState("");
   const { result, retry } = useAccountData(token, "/bookings?page=" + page);
@@ -196,6 +201,9 @@ function MyBookings({ token }) {
                       <dt>Total</dt><dd>{money.format(Number(booking.totalAmount))}</dd>
                     </dl>
                     {booking.status === "CONFIRMED" && <BookingTickets bookingId={booking.id} token={token} />}
+                    {booking.status === "PENDING" && new Date(booking.holdExpiresAt) > new Date() && (
+                      <button type="button" onClick={() => onOpenCheckout(booking.id)}>Continue to checkout</button>
+                    )}
                     {["PENDING", "CONFIRMED"].includes(booking.status) && booking.showtime.status === "SCHEDULED" && (
                       <BookingCancelButton
                         booking={booking}

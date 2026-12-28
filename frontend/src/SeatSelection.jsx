@@ -209,9 +209,10 @@ function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingC
                   {!seats.some((seat) => seat.available) && <p>No seats are currently available.</p>}
                 </>
               )}
-              {!preview && token && showtimeId && seats.length > 0 && !seats.some((seat) => seat.available) && (
+              {!preview && token && showtimeId && seats.length > 0 && !seats.some(seat => seat.available) && (
                 <WaitlistPanel showtimeId={showtimeId} showtimeLabel={data.showtime.movieTitle}
-                  token={token} availableSeatsCount={0} />
+                  token={token} availableSeatsCount={0}
+                  onUpdated={result => { if (result.bookingId) onBookingCreated?.({ id: result.bookingId }); }} />
               )}
             </div>
             <section className="seat-summary" aria-labelledby="seat-summary-heading">

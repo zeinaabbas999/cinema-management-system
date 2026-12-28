@@ -479,6 +479,8 @@ waitlist.post(
                     rowLabel: true,
                     seatNumber: true,
                     type: true,
+                    isActive: true,
+                    hallId: true,
                   },
                 },
               },
@@ -521,7 +523,18 @@ waitlist.post(
         const offeredAllocations = offer.allocations.filter(
           (a) => a.status === "OFFERED"
         );
-        if (offeredAllocations.length === 0) {
+        const showtime = await tx.showtime.findFirst({
+          where: {
+            id: offer.waitlistEntry.showtimeId,
+            status: "SCHEDULED",
+            startTime: { gt: now },
+            hall: { isActive: true },
+            movie: { status: "NOW_SHOWING" },
+          },
+        });
+        if (!showtime || offeredAllocations.length !== offer.waitlistEntry.seatCount ||
+            offeredAllocations.some(a => a.showtimeId !== showtime.id || !a.seat.isActive ||
+              a.seat.hallId !== showtime.hallId || !a.expiresAt || a.expiresAt <= now)) {
           throw new WaitlistError(
             409,
             "No offered seats are available for this offer."
@@ -542,14 +555,30 @@ waitlist.post(
           data: { status: "FULFILLED" },
         });
 
-        const holdExpiresAt = new Date(now.getTime() + 10 * 60 * 1000);
-        await tx.seatAllocation.updateMany({
-          where: { waitlistOfferId: offer.id, status: "OFFERED" },
-          data: { status: "HELD", expiresAt: holdExpiresAt },
+        const holdExpiresAt = new Date(Math.min(now.getTime() + 10 * 60 * 1000, showtime.startTime.getTime()));
+        const booking = await tx.booking.create({
+          data: {
+            userId: req.user.id,
+            showtimeId: showtime.id,
+            status: "PENDING",
+            totalAmount: showtime.basePrice.mul(offeredAllocations.length),
+            holdExpiresAt,
+            bookingSeats: {
+              create: offeredAllocations.map(a => ({ seatId: a.seatId, priceAtBooking: showtime.basePrice })),
+            },
+          },
         });
+        const converted = await tx.seatAllocation.updateMany({
+          where: { waitlistOfferId: offer.id, status: "OFFERED" },
+          data: { bookingId: booking.id, waitlistOfferId: null, status: "HELD", expiresAt: holdExpiresAt },
+        });
+        if (converted.count !== offeredAllocations.length) {
+          throw new WaitlistError(409, "Offered seats changed. Please try again.");
+        }
 
         return {
           offerId: offer.id,
+          bookingId: booking.id,
           showtimeId: offer.waitlistEntry.showtimeId,
           holdExpiresAt,
           seats: offeredAllocations.map((a) => a.seat),
