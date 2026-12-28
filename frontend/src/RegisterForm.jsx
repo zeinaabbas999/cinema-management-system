@@ -56,12 +56,12 @@ export default function RegisterForm() {
 
       <p>
         <label>
-          Password (at least 15 characters)
+          Password (at least 8 characters)
           <input
             type="password"
             name="password"
             autoComplete="new-password"
-            minLength={15}
+            minLength={8}
             maxLength={128}
             required
           />

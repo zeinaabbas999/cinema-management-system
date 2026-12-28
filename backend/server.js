@@ -48,12 +48,12 @@ app.post("/api/auth/register", async (req, res) => {
 
   if (
     typeof password !== "string" ||
-    password.length < 15 ||
+    password.length < 8 ||
     password.length > 128
   ) {
     return res
       .status(400)
-      .json({ message: "Use a password of 15 to 128 characters." });
+      .json({ message: "Use a password of 8 to 128 characters." });
   }
 
   try {

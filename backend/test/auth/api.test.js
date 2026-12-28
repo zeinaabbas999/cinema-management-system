@@ -17,7 +17,7 @@ test("customer authentication API", {
   const prisma = require("../../db");
   const server = app.listen(0, "127.0.0.1");
   const email = "auth-test-" + randomUUID() + "@example.com";
-  const password = "Cinema test password";
+  const password = "CncTest8";
   let user;
 
   t.after(async () => {
@@ -54,7 +54,7 @@ test("customer authentication API", {
 
   await t.test("rejects invalid registration input and normalizes valid registration", async () => {
     const invalid = await request("/register", {
-      body: { name: "Tester", email, password: "short" },
+      body: { name: "Tester", email, password: "Seven12" },
     });
     assert.equal(invalid.status, 400);
 
