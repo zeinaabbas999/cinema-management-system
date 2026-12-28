@@ -41,10 +41,52 @@ function loginDestination(value) {
   return url.pathname + url.search;
 }
 
+const sessionKey = "cnc-session-token";
+
+function readSavedToken() {
+  try { return window.sessionStorage.getItem(sessionKey); }
+  catch { return null; }
+}
+
+function saveToken(token) {
+  try {
+    if (token) window.sessionStorage.setItem(sessionKey, token);
+    else window.sessionStorage.removeItem(sessionKey);
+  } catch { /* Storage may be disabled by the browser. */ }
+}
+
 function App() {
   const [location, setLocation] = useState(currentLocation);
   const [session, setSession] = useState(null);
+  const [restoringToken, setRestoringToken] = useState(readSavedToken);
   const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    if (!restoringToken) return;
+    const controller = new AbortController();
+    async function restore() {
+      try {
+        const response = await fetch("/api/auth/me", {
+          headers: { Authorization: "Bearer " + restoringToken },
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (response.status === 401) {
+          saveToken(null);
+          return;
+        }
+        if (!response.ok) throw new Error("Session service unavailable.");
+        const { user } = await response.json();
+        if (!controller.signal.aborted) setSession({ token: restoringToken, user });
+      } catch {
+        if (!controller.signal.aborted) setNotice("Could not restore your session. Sign in or refresh to try again.");
+      } finally {
+        if (!controller.signal.aborted) setRestoringToken(null);
+      }
+    }
+    restore();
+    return () => controller.abort();
+  }, [restoringToken]);
 
   useEffect(() => {
     function backOrForward() {
@@ -74,11 +116,13 @@ function App() {
   const authReturn = params.get("returnTo") ?? "/";
 
   function requestLogin(returnTo) {
+    saveToken(null);
     setSession(null);
     navigate("/login?" + new URLSearchParams({ returnTo }));
   }
 
   function finishLogin(value) {
+    saveToken(value.token);
     setSession(value);
     navigate(loginDestination(pathname === "/login" ? authReturn : location), "", true);
   }
@@ -103,9 +147,12 @@ function App() {
   let page;
 
   function logout() {
+    saveToken(null);
     setSession(null);
     navigate("/", "You’re signed out.", true);
   }
+
+  if (restoringToken) return <p className="cinema-container site-notice" role="status">Restoring your session…</p>;
 
   if (adminRoute && token && pages.length) {
     const adminPath = pathname === "/admin" && role === "STAFF" ? "/admin/bookings" : pathname;
