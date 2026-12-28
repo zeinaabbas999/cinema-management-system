@@ -144,7 +144,7 @@ function CheckoutContent({ bookingId, token, onBack }) {
         {pending && paymentInProgress && <section>
           <p role="status">Waiting for payment verification. This page updates automatically.</p>
           {paymobSession && <a href={paymobSession.checkoutUrl}>Return to Paymob Test payment</a>}
-          <button type="button" onClick={() => setRefresh(value => value + 1)}>Check payment status</button>
+          {error && <button type="button" onClick={() => setRefresh(value => value + 1)}>Retry status check</button>}
         </section>}
         {pending && !paymobAvailable && <p role="status">Paymob checkout is currently unavailable.</p>}
         {pending && paymobAvailable && !paymentInProgress && !paymentRequiresReview && <section>
