@@ -89,6 +89,14 @@ function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingC
     setAttempt((current) => current + 1);
   }
 
+  function chooseSeatsAgain() {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("booking");
+    window.history.replaceState(window.history.state, "", url);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    retry();
+  }
+
   function toggleSeat(seat) {
     if (!seat.available || submission.current || booking || data?.hold?.editBlockedReason) return;
     setSelectedSeats((current) =>
@@ -154,7 +162,9 @@ function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingC
       {!preview && result?.error && (
         <>
           <p role="alert">{result.error}</p>
-          <button type="button" onClick={retry}>Try again</button>
+          <button type="button" onClick={bookingId ? chooseSeatsAgain : retry}>
+            {bookingId ? "Choose seats again" : "Try again"}
+          </button>
         </>
       )}
       {data && (
@@ -242,13 +252,7 @@ function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingC
               )}
               {hold?.editBlockedReason && <p role="status">{hold.editBlockedReason}</p>}
               <ReservationCountdown seconds={seconds} />
-              {expired && <button type="button" onClick={() => {
-                const url = new URL(window.location.href);
-                url.searchParams.delete("booking");
-                window.history.replaceState(window.history.state, "", url);
-                window.dispatchEvent(new PopStateEvent("popstate"));
-                retry();
-              }}>Choose seats again</button>}
+              {expired && <button type="button" onClick={chooseSeatsAgain}>Choose seats again</button>}
               {bookingError && <p role="alert">{bookingError}</p>}
             </section>
           </div>
