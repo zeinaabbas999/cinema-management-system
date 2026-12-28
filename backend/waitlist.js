@@ -1,7 +1,7 @@
 const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
-const { matchWaitlistForShowtime } = require("./waitlistMatching");
+const { matchWaitlistForShowtime, expireWaitlistEntries, pickSeatsForEntry } = require("./waitlistMatching");
 
 const waitlist = Router();
 
@@ -29,53 +29,7 @@ function requireCustomer(req, res, next) {
  * seat availability reflect reality before reads or joins.
  */
 async function expireStaleOffersForShowtime(tx, showtimeId, now) {
-  const staleOffers = await tx.waitlistOffer.findMany({
-    where: {
-      status: "PENDING",
-      expiresAt: { lte: now },
-      waitlistEntry: { showtimeId },
-    },
-    select: {
-      id: true,
-      waitlistEntryId: true,
-      waitlistEntry: { select: { userId: true } },
-    },
-  });
-
-  if (staleOffers.length === 0) {
-    return 0;
-  }
-
-  for (const offer of staleOffers) {
-    const updated = await tx.waitlistOffer.updateMany({
-      where: { id: offer.id, status: "PENDING" },
-      data: { status: "EXPIRED", respondedAt: now },
-    });
-
-    if (updated.count === 1) {
-      await tx.seatAllocation.deleteMany({
-        where: { waitlistOfferId: offer.id, status: "OFFERED" },
-      });
-
-      await tx.waitlistEntry.updateMany({
-        where: { id: offer.waitlistEntryId, status: "OFFERED" },
-        data: { status: "EXPIRED" },
-      });
-
-      await tx.notification.create({
-        data: {
-          userId: offer.waitlistEntry.userId,
-          type: "OFFER_EXPIRED",
-          title: "Waitlist Offer Expired",
-          message:
-            "Your waitlist seat offer expired before it was accepted.",
-          isRead: false,
-        },
-      });
-    }
-  }
-
-  return staleOffers.length;
+  return (await expireWaitlistEntries(tx, now, showtimeId)).size;
 }
 
 /**
@@ -173,24 +127,29 @@ waitlist.post("/", requireAuth, requireCustomer, async (req, res) => {
         await matchWaitlistForShowtime(tx, cleanShowtimeId);
       }
 
-      const [activeSeatCount, allocatedCount] = await Promise.all([
-        tx.seat.count({
+      const [activeSeats, allocatedCount] = await Promise.all([
+        tx.seat.findMany({
           where: { hallId: showtime.hallId, isActive: true },
+          select: { id: true, rowLabel: true, seatNumber: true, type: true },
         }),
         tx.seatAllocation.count({
           where: { showtimeId: cleanShowtimeId },
         }),
       ]);
 
-      if (activeSeatCount === 0) {
+      if (activeSeats.length === 0) {
         throw new WaitlistError(400, "This showtime has no bookable seats.");
       }
 
-      if (allocatedCount < activeSeatCount) {
+      if (allocatedCount < activeSeats.length) {
         throw new WaitlistError(
           409,
           "Seats are currently available for this showtime. Book directly instead of joining the waitlist."
         );
+      }
+
+      if (pickSeatsForEntry(activeSeats, parsedSeatCount, normalizedSeatType).length !== parsedSeatCount) {
+        throw new WaitlistError(400, "This hall cannot accommodate that many adjacent seats. Request fewer seats.");
       }
 
       const existing = await tx.waitlistEntry.findFirst({

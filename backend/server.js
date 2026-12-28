@@ -8,7 +8,7 @@ const { snacks, snackMenu } = require("./snackPreorders");
 const { hashPassword, verifyPassword } = require("./password");
 const jwt = require("jsonwebtoken");
 const { getJwtSecret, requireAuth } = require("./auth");
-const { matchWaitlistForShowtime } = require("./waitlistMatching");
+const { matchWaitlistForShowtime, expireWaitlistEntries } = require("./waitlistMatching");
 const { expireBookingHolds } = require("./bookingHolds");
 
 const app = express();
@@ -409,7 +409,15 @@ if (require.main === module) {
     if (cleaningHolds) return;
     cleaningHolds = true;
     try {
-      await prisma.$transaction(tx => expireBookingHolds(tx, {}));
+      await prisma.$transaction(async tx => {
+        await expireBookingHolds(tx, {});
+        await expireWaitlistEntries(tx);
+      });
+      const waiting = await prisma.waitlistEntry.findMany({
+        where: { status: "WAITING", showtime: { status: "SCHEDULED", startTime: { gt: new Date() } } },
+        select: { showtimeId: true }, distinct: ["showtimeId"],
+      });
+      for (const { showtimeId } of waiting) await matchWaitlistForShowtime(prisma, showtimeId);
     } catch (error) {
       console.error("Expired hold cleanup failed:", error.code ?? error.name);
     } finally {

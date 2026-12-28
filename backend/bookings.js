@@ -3,6 +3,7 @@ const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
 const { expireBookingHolds, releaseHold } = require("./bookingHolds");
+const { expireWaitlistEntries, matchWaitlistForShowtime } = require("./waitlistMatching");
 
 const bookings = Router();
 const HOLD_MS = 10 * 60 * 1000;
@@ -42,6 +43,7 @@ async function releaseExpiredHolds(tx, showtimeId, now) {
     where: { showtimeId, bookingId: null, waitlistOfferId: { not: null }, status: "HELD", expiresAt: { lte: now } },
   });
   await expireBookingHolds(tx, { showtimeId }, now);
+  if ((await expireWaitlistEntries(tx, now, showtimeId)).size) await matchWaitlistForShowtime(tx, showtimeId);
 }
 
 function bookableShowtime(id, now) {
@@ -297,6 +299,9 @@ bookings.patch("/:bookingId/seats", requireAuth, async (req, res) => {
         data: { totalAmount: subtotal.plus(hold.snackOrder?.totalAmount ?? 0) },
       });
       if (!changed.count) throw new BookingError(409, "Your seat hold is no longer available.");
+      if (removed.length && await tx.waitlistEntry.count({ where: { showtimeId: showtime.id, status: "WAITING" } })) {
+        await matchWaitlistForShowtime(tx, showtime.id);
+      }
       return tx.booking.findUnique({
         where: { id: hold.id },
         select: { id: true, showtimeId: true, status: true, totalAmount: true, holdExpiresAt: true },

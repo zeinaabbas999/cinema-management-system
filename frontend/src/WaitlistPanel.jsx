@@ -61,14 +61,18 @@ function WaitlistContent({ token, showtimeId, showtimeLabel, full, onUpdated }) 
 
   useEffect(() => {
     const controller = new AbortController();
-    requestWaitlist(token, "/me", { signal: controller.signal })
-      .then(({ entries }) => {
+    let timer;
+    async function load() {
+      try {
+        const { entries } = await requestWaitlist(token, "/me", { signal: controller.signal });
         if (!controller.signal.aborted) setResult({ revision, entries });
-      })
-      .catch((error) => {
+      } catch (error) {
         if (!controller.signal.aborted) setResult({ revision, error: error.message });
-      });
-    return () => controller.abort();
+      }
+      if (!controller.signal.aborted) timer = setTimeout(load, 15000);
+    }
+    void load();
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [token, revision]);
 
   useEffect(() => () => request.current?.abort(), []);
@@ -77,6 +81,7 @@ function WaitlistContent({ token, showtimeId, showtimeLabel, full, onUpdated }) 
   const entries = current?.entries?.filter((entry) =>
     activeStatuses.includes(entry.status) && (!showtimeId || entry.showtimeId === showtimeId)
   ) ?? [];
+  const history = showtimeId ? [] : (current?.entries ?? []).filter(entry => !activeStatuses.includes(entry.status));
 
   function reload() {
     setRevision((value) => value + 1);
@@ -187,6 +192,7 @@ function WaitlistContent({ token, showtimeId, showtimeLabel, full, onUpdated }) 
                   <input type="number" min={1} max={10} step={1} required value={seatCount}
                     onChange={(event) => setSeatCount(event.target.value)} />
                 </label>
+                <p>Seats requested together will be next to each other in the same row.</p>
                 <label htmlFor={seatTypeId}>Preferred seat type
                   <select id={seatTypeId} value={preferredSeatType}
                     onChange={(event) => setPreferredSeatType(event.target.value)}>
@@ -199,6 +205,22 @@ function WaitlistContent({ token, showtimeId, showtimeLabel, full, onUpdated }) 
                 <button type="submit">{busy ? "Joining…" : "Join waitlist"}</button>
               </fieldset>
             </form>
+          )}
+          {!showtimeId && history.length > 0 && (
+            <section>
+              <h3>Waitlist history</h3>
+              <ul className="customer-card-list">
+                {history.map(entry => (
+                  <li key={entry.id}>
+                    <h4>{entry.showtime.movieTitle}</h4>
+                    <p>{entry.showtime.hallName} · {dateFormat.format(new Date(entry.showtime.startTime))}</p>
+                    <p>Requested seats: {entry.seatCount}</p>
+                    <p>{entry.status === "EXPIRED" ? (entry.activeOffer ? "Offer expired" : "Showtime ended or unavailable — no seats offered") :
+                      entry.status === "FULFILLED" ? "Offer accepted" : "Request cancelled"}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </>
       )}
