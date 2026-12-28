@@ -174,6 +174,7 @@ async function confirmSeatsAndIssueTickets(tx, b, { ids, total, snackTotal }) {
 }
 
 checkout.post("/confirm", async (req, res) => {
+  if (process.env.NODE_ENV !== "test") return res.status(404).json({ message: "Checkout action unavailable." });
   if (req.user.role !== "CUSTOMER") return res.status(403).json({ message: "Customer account required." });
   const { method, outcome } = req.body ?? {};
   if (!["SIMULATED_CARD", "SIMULATED_WALLET"].includes(method) || !["SUCCESS", "FAILED"].includes(outcome))

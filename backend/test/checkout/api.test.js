@@ -6,6 +6,7 @@ const url = process.env.TEST_DATABASE_URL;
 test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separate migrated database" }, async t => {
   assert.notEqual(new URL(url).pathname, "/cinema_db");
   process.env.DATABASE_URL = url;
+  process.env.NODE_ENV = "test";
   process.env.JWT_SECRET = randomUUID() + randomUUID();
   process.env.PAYMOB_SECRET_KEY = "egy_sk_test_fixture";
   process.env.PAYMOB_PUBLIC_KEY = "egy_pk_test_fixture";
@@ -59,6 +60,11 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
   const bookingId=await hold([ids.seat1,ids.seat2]);
   const path="/"+bookingId+"/checkout";
   const pay={method:"SIMULATED_CARD",outcome:"SUCCESS"};
+  await t.test("legacy simulation is unavailable outside automated tests", async()=>{
+    process.env.NODE_ENV = "production";
+    try { assert.equal((await request(path+"/confirm",pay)).status,404); }
+    finally { process.env.NODE_ENV = "test"; }
+  });
   await t.test("ownership and booking details",async()=>{
     assert.equal((await request(path,undefined,null)).status,401);
     assert.equal((await request(path,undefined,ids.other)).status,404);
