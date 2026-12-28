@@ -105,6 +105,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: test-and-build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: azure-production
+      cancel-in-progress: false
 
     steps:
       - name: Download deployment package
