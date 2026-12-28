@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import SnackPreOrder from "./snacks/SnackPreOrder";
 import ETickets from "./ETickets";
 import StatusBadge from "./components/StatusBadge";
+import ReservationCountdown from "./components/ReservationCountdown";
+import { useReservationSeconds } from "./components/useReservationSeconds";
+import ReleaseReservationButton from "./components/ReleaseReservationButton";
 
 export default function Checkout({ bookingId, token, onBack }) {
   return <CheckoutContent key={bookingId + ":" + token} bookingId={bookingId} token={token} onBack={onBack} />;
@@ -15,6 +18,13 @@ function CheckoutContent({ bookingId, token, onBack }) {
   const [paymobSession, setPaymobSession] = useState(null);
   const lock = useRef(false);
   const endpoint = "/api/bookings/" + encodeURIComponent(bookingId) + "/checkout";
+  const seconds = useReservationSeconds(booking?.status === "PENDING" ? booking.holdExpiresAt : null);
+
+  useEffect(() => {
+    if (seconds !== 0) return;
+    const timer = setTimeout(() => setRefresh(value => value + 1), 0);
+    return () => clearTimeout(timer);
+  }, [seconds]);
   useEffect(() => {
     if (!bookingId || !token) return;
     const controller = new AbortController();
@@ -57,9 +67,10 @@ function CheckoutContent({ bookingId, token, onBack }) {
     {error && <button type="button" onClick={() => { setError(""); setRefresh(x => x + 1); }}>Retry</button>}
   </section>;
   if (booking.status === "CONFIRMED") return <ETickets booking={booking} onBack={onBack} />;
-  const pending = booking.status === "PENDING";
-  function editSeats() {
-    const search = new URLSearchParams({ booking: booking.id, movie: booking.movieId });
+  const pending = booking.status === "PENDING" && seconds !== 0;
+  function editSeats(fresh = false) {
+    const search = new URLSearchParams({ movie: booking.movieId });
+    if (!fresh) search.set("booking", booking.id);
     const path = "/showtimes/" + encodeURIComponent(booking.showtimeId) + "/seats?" + search;
     window.history.pushState(null, "", path);
     window.dispatchEvent(new PopStateEvent("popstate"));
@@ -67,6 +78,11 @@ function CheckoutContent({ bookingId, token, onBack }) {
   }
   return <section>
     <h1>Checkout</h1>
+    {booking.status === "PENDING" && <ReservationCountdown seconds={seconds} />}
+    {(booking.status === "EXPIRED" || seconds === 0) && (
+      <><p role="status">Your seats have been released. Select seats again to make a new booking.</p>
+        <button type="button" onClick={() => editSeats(true)}>Select seats again</button></>
+    )}
     <div className="checkout-layout">
       <div className="checkout-options">
         <section>
@@ -108,7 +124,10 @@ function CheckoutContent({ bookingId, token, onBack }) {
           </>}
         </section>}
         <div className="customer-actions">
-          {pending && <button type="button" className="nav-secondary" disabled={busy} onClick={editSeats}>Edit seats</button>}
+          {pending && <>
+            <button type="button" className="nav-secondary" disabled={busy} onClick={() => editSeats()}>Edit seats</button>
+            <ReleaseReservationButton bookingId={bookingId} token={token} disabled={busy} onReleased={() => editSeats(true)} />
+          </>}
         </div>
       </section>
     </div>

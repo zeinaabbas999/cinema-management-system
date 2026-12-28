@@ -4,6 +4,9 @@ import { TicketGrid } from "../ETickets";
 import StatusBadge from "../components/StatusBadge";
 import NotificationsSection from "./NotificationsSection";
 import WaitlistPanel from "../WaitlistPanel";
+import ReservationCountdown from "../components/ReservationCountdown";
+import { useReservationSeconds } from "../components/useReservationSeconds";
+import ReleaseReservationButton from "../components/ReleaseReservationButton";
 
 const showtimeFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo",
@@ -201,10 +204,9 @@ function MyBookings({ token, onOpenCheckout }) {
                       <dt>Total</dt><dd>{money.format(Number(booking.totalAmount))}</dd>
                     </dl>
                     {booking.status === "CONFIRMED" && <BookingTickets bookingId={booking.id} token={token} />}
-                    {booking.status === "PENDING" && new Date(booking.holdExpiresAt) > new Date() && (
-                      <button type="button" onClick={() => onOpenCheckout(booking.id)}>Continue to checkout</button>
-                    )}
-                    {["PENDING", "CONFIRMED"].includes(booking.status) && booking.showtime.status === "SCHEDULED" && (
+                    {booking.status === "PENDING" && <PendingBookingActions booking={booking} token={token}
+                      onOpenCheckout={onOpenCheckout} onChanged={retry} />}
+                    {booking.status === "CONFIRMED" && booking.showtime.status === "SCHEDULED" && (
                       <BookingCancelButton
                         booking={booking}
                         token={token}
@@ -219,7 +221,7 @@ function MyBookings({ token, onOpenCheckout }) {
               ))}
             </ul>
           ) : <p>{page === 1 ? "You have no bookings yet." : "No bookings on this page."}</p>}
-          {data.total > data.pageSize && (
+          {(data.total > data.pageSize || page > 1) && (
             <nav className="customer-actions" aria-label="Booking pages">
               <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
               <span> Page {page} </span>
@@ -231,6 +233,22 @@ function MyBookings({ token, onOpenCheckout }) {
       )}
     </section>
   );
+}
+
+function PendingBookingActions({ booking, token, onOpenCheckout, onChanged }) {
+  const seconds = useReservationSeconds(booking.holdExpiresAt);
+  useEffect(() => {
+    if (seconds !== 0) return;
+    const timer = setTimeout(onChanged, 0);
+    return () => clearTimeout(timer);
+  }, [seconds, onChanged]);
+  return <>
+    <ReservationCountdown seconds={seconds} />
+    {seconds > 0 && <div className="customer-actions">
+      <button type="button" onClick={() => onOpenCheckout(booking.id)}>Continue to checkout</button>
+      <ReleaseReservationButton bookingId={booking.id} token={token} onReleased={onChanged} />
+    </div>}
+  </>;
 }
 
 function BookingTickets({ bookingId, token }) {

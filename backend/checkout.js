@@ -3,6 +3,7 @@ const { randomUUID } = require("node:crypto");
 const { Prisma } = require("./generated/prisma/client.mts");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
+const { expireBookingHolds } = require("./bookingHolds");
 const { createTestCheckout, hasTestCheckout, minimumCheckoutSeconds, verifyTransaction, webhookConfig } = require("./paymob");
 const checkout = Router({ mergeParams: true });
 checkout.use(requireAuth);
@@ -37,6 +38,7 @@ function fail(res, e) {
 }
 checkout.get("/", async (req, res) => {
   try {
+    await prisma.$transaction(tx => expireBookingHolds(tx, { id: req.params.bookingId, userId: req.user.id }));
     const b = await read(prisma, req.params.bookingId, req.user.id);
     if (!b) throw new Problem(404, "Booking not found.");
     return res.json({ booking: view(b), paymobTestAvailable: hasTestCheckout() && Boolean(webhookConfig()) });

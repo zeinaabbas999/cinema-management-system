@@ -2,6 +2,7 @@ const { setTimeout: delay } = require("node:timers/promises");
 const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
+const { expireBookingHolds, releaseHold } = require("./bookingHolds");
 
 const bookings = Router();
 const HOLD_MS = 10 * 60 * 1000;
@@ -40,21 +41,7 @@ async function releaseExpiredHolds(tx, showtimeId, now) {
   await tx.seatAllocation.deleteMany({
     where: { showtimeId, bookingId: null, waitlistOfferId: { not: null }, status: "HELD", expiresAt: { lte: now } },
   });
-  const expired = await tx.booking.findMany({
-    where: { showtimeId, status: "PENDING", holdExpiresAt: { lte: now } },
-    select: { id: true },
-  });
-  for (const { id } of expired) {
-    const updated = await tx.booking.updateMany({
-      where: { id, status: "PENDING", holdExpiresAt: { lte: now } },
-      data: { status: "EXPIRED" },
-    });
-    if (updated.count === 1) {
-      await tx.seatAllocation.deleteMany({
-        where: { bookingId: id, status: "HELD" },
-      });
-    }
-  }
+  await expireBookingHolds(tx, { showtimeId }, now);
 }
 
 function bookableShowtime(id, now) {
@@ -323,6 +310,29 @@ bookings.patch("/:bookingId/seats", requireAuth, async (req, res) => {
     }
     console.error("Seat edit failed:", error.code ?? error.name);
     return res.status(500).json({ message: "Could not save seat changes." });
+  }
+});
+
+bookings.post("/:bookingId/release", requireAuth, async (req, res) => {
+  if (req.user.role !== "CUSTOMER") return res.status(403).json({ message: "Customer account required." });
+  try {
+    await createBookingWithRetry(async tx => {
+      const booking = await tx.booking.findFirst({ where: { id: req.params.bookingId, userId: req.user.id }, include: { payments: true } });
+      if (!booking) throw new BookingError(404, "Booking not found.");
+      if (booking.status === "EXPIRED") return;
+      if (booking.status !== "PENDING") throw new BookingError(409, "Only pending reservations can be released.");
+      const now = new Date();
+      if (booking.holdExpiresAt && booking.holdExpiresAt > now && paymentBlocksEdit(booking)) {
+        throw new BookingError(409, "A payment is being verified. Check its status before releasing your seats.");
+      }
+      if (!await releaseHold(tx, booking, now, false)) throw new BookingError(409, "Booking changed. Please reload.");
+    });
+    return res.json({ message: "Reservation released." });
+  } catch (error) {
+    if (error instanceof BookingError) return res.status(error.status).json({ message: error.message });
+    if (isWriteConflict(error)) return res.status(409).json({ message: "Booking changed. Please reload." });
+    console.error("Reservation release failed:", error.code ?? error.name);
+    return res.status(500).json({ message: "Could not release your reservation." });
   }
 });
 

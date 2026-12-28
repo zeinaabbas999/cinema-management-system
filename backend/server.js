@@ -9,6 +9,7 @@ const { hashPassword, verifyPassword } = require("./password");
 const jwt = require("jsonwebtoken");
 const { getJwtSecret, requireAuth } = require("./auth");
 const { matchWaitlistForShowtime } = require("./waitlistMatching");
+const { expireBookingHolds } = require("./bookingHolds");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -403,6 +404,20 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Server running at http://localhost:${PORT}`);
   });
+  let cleaningHolds = false;
+  async function cleanExpiredHolds() {
+    if (cleaningHolds) return;
+    cleaningHolds = true;
+    try {
+      await prisma.$transaction(tx => expireBookingHolds(tx, {}));
+    } catch (error) {
+      console.error("Expired hold cleanup failed:", error.code ?? error.name);
+    } finally {
+      cleaningHolds = false;
+    }
+  }
+  void cleanExpiredHolds();
+  setInterval(cleanExpiredHolds, 30_000).unref();
 }
 
 module.exports = app;

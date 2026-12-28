@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import WaitlistPanel from "./WaitlistPanel";
+import ReservationCountdown from "./components/ReservationCountdown";
+import { useReservationSeconds } from "./components/useReservationSeconds";
 
 const priceLabel = new Intl.NumberFormat("en-EG", {
   style: "currency",
@@ -101,11 +103,13 @@ function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingC
   const rows = [...new Set(seats.map((seat) => seat.rowLabel))];
   const selection = seats.filter((seat) => seat.available && selectedSeats.includes(seat.id));
   const hold = data?.hold;
+  const seconds = useReservationSeconds(hold?.expiresAt);
+  const expired = seconds === 0;
   const ticketTotal = selection.reduce((sum, seat) => sum + Number(seat.price ?? data.showtime.basePrice), 0);
   const total = ticketTotal + Number(hold?.snackTotal ?? 0);
 
   async function createBooking() {
-    if (preview || !token || !showtimeId || !selection.length || submission.current || booking || hold?.editBlockedReason) return;
+    if (preview || !token || !showtimeId || !selection.length || submission.current || booking || hold?.editBlockedReason || expired) return;
     submission.current = true;
     setSubmitting(true);
     setBookingError("");
@@ -183,7 +187,7 @@ function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingC
                                     <button
                                       type="button"
                                       className="seat-button"
-                                      disabled={!seat.available || submitting || Boolean(booking) || Boolean(hold?.editBlockedReason)}
+                                      disabled={!seat.available || submitting || Boolean(booking) || Boolean(hold?.editBlockedReason) || expired}
                                       aria-pressed={selected}
                                       aria-label={`Seat ${label}, ${state}`}
                                       onClick={() => toggleSeat(seat)}
@@ -226,7 +230,7 @@ function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingC
               </dl>
               <button
                 type="button"
-                disabled={preview || !token || !selection.length || submitting || Boolean(booking) || Boolean(hold?.editBlockedReason)}
+                disabled={preview || !token || !selection.length || submitting || Boolean(booking) || Boolean(hold?.editBlockedReason) || expired}
                 onClick={createBooking}
               >
                 {submitting ? "Saving…" : hold ? "Save and return to checkout" : "Continue"}
@@ -237,6 +241,14 @@ function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingC
                 <p role="status">Seats held until {showtimeLabel.format(new Date(booking.holdExpiresAt))}. Booking reference: {booking.id}</p>
               )}
               {hold?.editBlockedReason && <p role="status">{hold.editBlockedReason}</p>}
+              <ReservationCountdown seconds={seconds} />
+              {expired && <button type="button" onClick={() => {
+                const url = new URL(window.location.href);
+                url.searchParams.delete("booking");
+                window.history.replaceState(window.history.state, "", url);
+                window.dispatchEvent(new PopStateEvent("popstate"));
+                retry();
+              }}>Choose seats again</button>}
               {bookingError && <p role="alert">{bookingError}</p>}
             </section>
           </div>

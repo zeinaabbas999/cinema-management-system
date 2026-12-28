@@ -2,6 +2,7 @@ const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
 const { verifyPassword } = require("./password");
+const { expireBookingHolds } = require("./bookingHolds");
 
 const account = Router();
 const profileFields = { id: true, name: true, email: true, role: true };
@@ -81,7 +82,12 @@ account.get("/bookings", async (req, res) => {
 
   try {
     const pageNumber = Number(page);
-    const where = { userId: req.user.id };
+    const now = new Date();
+    await prisma.$transaction(tx => expireBookingHolds(tx, { userId: req.user.id }, now));
+    const where = { userId: req.user.id, OR: [
+      { status: { in: ["CONFIRMED", "CANCELLED"] } },
+      { status: "PENDING", holdExpiresAt: { gt: now } },
+    ] };
     const [total, bookings] = await prisma.$transaction([
       prisma.booking.count({ where }),
       prisma.booking.findMany({
