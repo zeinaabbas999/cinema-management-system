@@ -82,6 +82,8 @@ test("customer authentication API", {
     assert.deepEqual(login.data.user, user);
     const { token } = login.data;
     assert.equal(typeof token, "string");
+    const claims = jwt.verify(token, secret);
+    assert.equal(claims.exp - claims.iat, 60 * 60);
     assert.deepEqual(await request("/me", { token }), { status: 200, data: { user } });
     assert.equal((await request("/me")).status, 401);
     const invalidToken = jwt.sign({}, "another signing key", { subject: user.id });

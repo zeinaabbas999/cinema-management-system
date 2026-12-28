@@ -59,34 +59,61 @@ function App() {
   const [location, setLocation] = useState(currentLocation);
   const [session, setSession] = useState(null);
   const [restoringToken, setRestoringToken] = useState(readSavedToken);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const [restoreError, setRestoreError] = useState(false);
   const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    const token = session?.token;
+    if (!token) return;
+    let expiresAt;
+    try {
+      const payload = JSON.parse(window.atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+      expiresAt = payload.exp * 1000;
+    } catch { expiresAt = 0; }
+    function expireSession() {
+      if (Number.isFinite(expiresAt) && expiresAt > Date.now()) return;
+      saveToken(null);
+      setSession(current => current?.token === token ? null : current);
+      setNotice("Your session expired. Sign in again to continue.");
+    }
+    const timer = setTimeout(expireSession, Math.max(0, expiresAt - Date.now()));
+    window.addEventListener("focus", expireSession);
+    return () => { clearTimeout(timer); window.removeEventListener("focus", expireSession); };
+  }, [session?.token]);
 
   useEffect(() => {
     if (!restoringToken) return;
     const controller = new AbortController();
-    async function restore() {
+    let retryTimer;
+    async function restore(attempt = 0) {
       try {
         const response = await fetch("/api/auth/me", {
           headers: { Authorization: "Bearer " + restoringToken },
-          signal: controller.signal,
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
         });
         if (controller.signal.aborted) return;
         if (response.status === 401) {
           saveToken(null);
+          setRestoringToken(null);
           return;
         }
         if (!response.ok) throw new Error("Session service unavailable.");
         const { user } = await response.json();
-        if (!controller.signal.aborted) setSession({ token: restoringToken, user });
+        if (!controller.signal.aborted) {
+          setSession({ token: restoringToken, user });
+          setRestoringToken(null);
+        }
       } catch {
-        if (!controller.signal.aborted) setNotice("Could not restore your session. Sign in or refresh to try again.");
-      } finally {
-        if (!controller.signal.aborted) setRestoringToken(null);
+        if (!controller.signal.aborted) {
+          if (attempt === 0) retryTimer = setTimeout(() => restore(1), 1500);
+          else setRestoreError(true);
+        }
       }
     }
     restore();
-    return () => controller.abort();
-  }, [restoringToken]);
+    return () => { controller.abort(); clearTimeout(retryTimer); };
+  }, [restoringToken, restoreAttempt]);
 
   useEffect(() => {
     function backOrForward() {
@@ -152,7 +179,13 @@ function App() {
     navigate("/", "You’re signed out.", true);
   }
 
-  if (restoringToken) return <p className="cinema-container site-notice" role="status">Restoring your session…</p>;
+  if (restoringToken) return <section className="cinema-container site-notice">
+    {restoreError ? <>
+      <p role="alert">Could not reconnect to your session. Please retry.</p>
+      <button type="button" onClick={() => { setRestoreError(false); setRestoreAttempt(value => value + 1); }}>Retry</button>
+      <button type="button" className="nav-secondary" onClick={() => { setRestoringToken(null); requestLogin(location); }}>Sign in again</button>
+    </> : <p role="status">Restoring your session…</p>}
+  </section>;
 
   if (adminRoute && token && pages.length) {
     const adminPath = pathname === "/admin" && role === "STAFF" ? "/admin/bookings" : pathname;
