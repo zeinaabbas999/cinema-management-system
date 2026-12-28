@@ -2,7 +2,6 @@
 const { randomUUID } = require("node:crypto");
 const { once } = require("node:events");
 const test = require("node:test");
-const express = require("express");
 const jwt = require("jsonwebtoken");
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -27,12 +26,8 @@ test(
     const secret = randomUUID() + randomUUID();
     process.env.JWT_SECRET = secret;
 
-    const notificationsRouter = require("../../notifications");
+    const app = require("../../server");
     const prisma = require("../../db");
-
-    const app = express();
-    app.use(express.json());
-    app.use("/api/notifications", notificationsRouter);
 
     const server = app.listen(0, "127.0.0.1");
     await once(server, "listening");

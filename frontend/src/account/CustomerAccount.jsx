@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import BookingCancelButton from "../BookingCancelButton";
 import { TicketGrid } from "../ETickets";
 import StatusBadge from "../components/StatusBadge";
+import NotificationsSection from "./NotificationsSection";
 
 const showtimeFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo",
@@ -56,10 +57,12 @@ function AccountContent({ token, onProfileUpdated }) {
           onClick={() => setView("details")}>Account Details</button>
         <button type="button" aria-current={view === "bookings" ? "page" : undefined}
           onClick={() => setView("bookings")}>My Bookings</button>
+        <button type="button" aria-current={view === "notifications" ? "page" : undefined}
+          onClick={() => setView("notifications")}>Notifications</button>
       </nav>
       {view === "details" ? (
         <AccountDetails token={token} onProfileUpdated={onProfileUpdated} />
-      ) : <MyBookings token={token} />}
+      ) : view === "bookings" ? <MyBookings token={token} /> : <NotificationsSection token={token} />}
     </section>
   );
 }
