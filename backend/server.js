@@ -83,6 +83,10 @@ app.post("/api/auth/register", async (req, res) => {
   }
 });
 
+const loginAttempts = new Map();
+const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+const LOGIN_ATTEMPT_LIMIT = 10;
+
 app.post("/api/auth/login", async (req, res) => {
   const { email, password } = req.body ?? {};
   const cleanEmail =
@@ -104,6 +108,21 @@ app.post("/api/auth/login", async (req, res) => {
     console.error("JWT_SECRET must be at least 32 bytes.");
     return res.status(500).json({ message: "Login is unavailable." });
   }
+
+  const now = Date.now();
+  const attemptKey = `${req.ip}:${cleanEmail}`;
+  const previous = loginAttempts.get(attemptKey);
+  const attempts = previous && previous.expiresAt > now ? previous : { count: 0, expiresAt: now + LOGIN_WINDOW_MS };
+  if (attempts.count >= LOGIN_ATTEMPT_LIMIT) {
+    res.set("Retry-After", String(Math.ceil((attempts.expiresAt - now) / 1000)));
+    return res.status(429).json({ message: "Too many login attempts. Please try again in a few minutes." });
+  }
+  if (loginAttempts.size >= 5000) {
+    for (const [key, value] of loginAttempts) if (value.expiresAt <= now) loginAttempts.delete(key);
+    if (loginAttempts.size >= 5000) loginAttempts.delete(loginAttempts.keys().next().value);
+  }
+  attempts.count++;
+  loginAttempts.set(attemptKey, attempts);
 
   try {
     const user = await prisma.user.findUnique({
@@ -131,6 +150,7 @@ app.post("/api/auth/login", async (req, res) => {
       subject: user.id,
       expiresIn: "1h",
     });
+    loginAttempts.delete(attemptKey);
 
     return res.json({
       token,

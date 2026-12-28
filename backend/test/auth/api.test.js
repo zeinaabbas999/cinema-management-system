@@ -98,4 +98,9 @@ test("customer authentication API", {
     assert.equal((await request("/me", { token })).status, 401);
     assert.equal((await request("/login", { body: { email, password } })).status, 401);
   });
+  await t.test("limits repeated invalid logins", async () => {
+    const missing = "missing-" + randomUUID() + "@example.test";
+    for (let i = 0; i < 10; i++) assert.equal((await request("/login", { body: { email: missing, password } })).status, 401);
+    assert.equal((await request("/login", { body: { email: missing, password } })).status, 429);
+  });
 });
