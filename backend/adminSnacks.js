@@ -1,5 +1,9 @@
 
 const express = require("express");
+const multer = require("multer");
+const path = require("node:path");
+const fs = require("node:fs/promises");
+const { randomUUID } = require("node:crypto");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
 
@@ -14,6 +18,34 @@ function requireAdmin(req, res, next) {
 }
 
 adminSnacks.use(requireAuth, requireAdmin);
+
+const imageTypes = new Map([
+  ["image/jpeg", { extension: ".jpg", valid: buffer => buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) }],
+  ["image/png", { extension: ".png", valid: buffer => buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) }],
+  ["image/webp", { extension: ".webp", valid: buffer => buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP" }],
+  ["image/gif", { extension: ".gif", valid: buffer => ["GIF87a", "GIF89a"].includes(buffer.toString("ascii", 0, 6)) }],
+]);
+const uploadSnackImage = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+
+adminSnacks.post("/upload-image", (req, res) => {
+  uploadSnackImage.single("image")(req, res, async error => {
+    if (error) return res.status(400).json({ message: "Select one image no larger than 5 MB." });
+    const type = imageTypes.get(req.file?.mimetype);
+    if (!type || !type.valid(req.file.buffer)) {
+      return res.status(400).json({ message: "Select a valid JPG, PNG, WEBP or GIF image." });
+    }
+    try {
+      const directory = path.join(__dirname, "uploads", "snack-images");
+      const filename = randomUUID() + type.extension;
+      await fs.mkdir(directory, { recursive: true });
+      await fs.writeFile(path.join(directory, filename), req.file.buffer, { flag: "wx" });
+      return res.status(201).json({ imageUrl: `/uploads/snack-images/${filename}` });
+    } catch (err) {
+      console.error("Snack image upload failed:", err.code ?? err.name);
+      return res.status(500).json({ message: "Could not save the snack image." });
+    }
+  });
+});
 
 const orderStatuses = [
   "PENDING",

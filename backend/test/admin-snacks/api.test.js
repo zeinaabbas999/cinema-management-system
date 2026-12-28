@@ -6,6 +6,8 @@ const { randomUUID } = require("node:crypto");
 const { once } = require("node:events");
 const test = require("node:test");
 const jwt = require("jsonwebtoken");
+const fs = require("node:fs/promises");
+const path = require("node:path");
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -137,6 +139,38 @@ test(
       });
 
       assert.equal(response.status, 403);
+    });
+
+    await t.test("only admins can upload validated snack images and the image is served", async () => {
+      const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL9sAAAAASUVORK5CYII=", "base64");
+      function imageForm(content = png, type = "image/png") {
+        const form = new FormData();
+        form.append("image", new Blob([content], { type }), "snack.png");
+        return form;
+      }
+      const upload = (token, body) => fetch(`${baseUrl}/api/admin/snacks/upload-image`, {
+        method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body,
+      });
+      assert.equal((await upload(null, imageForm())).status, 401);
+      assert.equal((await upload(staffToken, imageForm())).status, 403);
+      assert.equal((await upload(adminToken, imageForm(Buffer.from("not an image")))).status, 400);
+      const response = await upload(adminToken, imageForm());
+      assert.equal(response.status, 201);
+      const { imageUrl } = await response.json();
+      assert.match(imageUrl, /^\/uploads\/snack-images\/[a-f0-9-]+\.png$/);
+      try {
+        const image = await fetch(baseUrl + imageUrl);
+        assert.equal(image.status, 200);
+        assert.equal(image.headers.get("content-type"), "image/png");
+        assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+        const added = await adminRequest("/", { method: "POST", body: JSON.stringify({ name: "Uploaded image snack", price: 40, imageUrl }) });
+        assert.equal(added.status, 201);
+        const { snack } = await added.json();
+        snackIds.push(snack.id);
+        assert.equal(snack.imageUrl, imageUrl);
+      } finally {
+        await fs.unlink(path.join(__dirname, "../../uploads/snack-images", path.basename(imageUrl)));
+      }
     });
 
     await t.test("creates a snack", async () => {
