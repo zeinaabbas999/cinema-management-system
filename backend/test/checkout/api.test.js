@@ -172,10 +172,34 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
     assert.equal((await request("/" + id + "/seats", { seatIds: [ids.seat8] }, ids.buyer, "PATCH")).status, 409);
     assert.equal((await send({ success: false, error_occured: true })).status, 200);
     assert.equal((await prisma.payment.findUnique({ where: { id: payment.id } })).status, "FAILED");
+    assert.equal((await request("/" + id + "/checkout")).data.booking.paymentStatus, "FAILED");
     assert.equal((await request("/" + id + "/seats", { seatIds: [ids.seat8] }, ids.buyer, "PATCH")).status, 200);
     assert.equal((await send()).status, 200);
     assert.equal((await request("/" + id + "/checkout")).data.booking.status, "PENDING");
+    assert.equal((await request("/" + id + "/checkout")).data.booking.paymentStatus, "SUCCESS");
     await prisma.booking.update({ where: { id }, data: { holdExpiresAt: new Date(0) } });
+  });
+
+  await t.test("Paymob returns to checkout and blocks duplicate payment sessions and draft edits", async subtest => {
+    const id = await hold([ids.seat3]);
+    const checkoutPath = "/" + id + "/checkout";
+    const realFetch = globalThis.fetch;
+    let calls = 0;
+    subtest.mock.method(globalThis, "fetch", async (url, options) => {
+      if (url !== "https://accept.paymob.com/v1/intention/") return realFetch(url, options);
+      calls++;
+      assert.equal(JSON.parse(options.body).redirection_url, "https://cnc.example.test/bookings/" + id + "/checkout");
+      return Response.json({ client_secret: "test-session", intention_order_id: randomInt(1, 2 ** 40) });
+    });
+    assert.equal((await request(checkoutPath + "/paymob-test", {})).status, 200);
+    assert.equal((await request(checkoutPath)).data.booking.paymentStatus, "PENDING");
+    assert.equal((await request(checkoutPath + "/paymob-test", {})).status, 409);
+    assert.equal(calls, 1);
+    assert.equal((await request("/" + id + "/snacks", { items: [] }, ids.buyer, "PUT")).status, 409);
+    assert.equal((await request("/" + id + "/release", {})).status, 409);
+    await prisma.payment.updateMany({ where: { bookingId: id }, data: { status: "FAILED" } });
+    assert.equal((await request(checkoutPath + "/paymob-test", {})).status, 200);
+    assert.equal(calls, 2);
   });
 
   await t.test("late Paymob callback cannot confirm a seat reassigned to another customer", async () => {

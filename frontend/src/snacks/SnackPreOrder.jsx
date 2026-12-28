@@ -18,7 +18,7 @@ function savedQuantities(order) {
   return Object.fromEntries((order?.items ?? []).map(({ snackId, quantity }) => [snackId, quantity]));
 }
 
-export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
+export default function SnackPreOrder({ bookingId, token, onOrderSaved, onDraftChange }) {
   const headingId = useId();
   const saveRequest = useRef(null);
   const [result, setResult] = useState(null);
@@ -26,6 +26,7 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
   const [sizes, setSizes] = useState({});
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     if (!bookingId || !token) return;
@@ -36,6 +37,7 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
         setSaving(false);
         setMessage(null);
         setQuantities(savedQuantities(data.order));
+        onDraftChange?.(false);
         setResult({ bookingId, token, data });
       })
       .catch((error) => {
@@ -45,11 +47,11 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
       controller.abort();
       saveRequest.current?.abort();
     };
-  }, [bookingId, token]);
+  }, [bookingId, token, revision, onDraftChange]);
 
   if (!bookingId || !token) return <p>Sign in and select seats before adding snacks.</p>;
   if (result?.bookingId !== bookingId || result.token !== token) return <p role="status">Loading snacks…</p>;
-  if (result.error) return <p role="alert">{result.error}</p>;
+  if (result.error) return <><p role="alert">{result.error}</p><button type="button" onClick={() => setRevision(value => value + 1)}>Retry snack menu</button></>;
 
   const { catalog, order, ticketSubtotal } = result.data;
   const availableIds = new Set(catalog.map(({ id }) => id));
@@ -72,6 +74,8 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
   const total = edited ? Number(ticketSubtotal) + subtotal : Number(result.data.estimatedTotal);
 
   function changeQuantity(id, quantity) {
+    const changed = { ...quantities, [id]: quantity };
+    onDraftChange?.(menu.some(item => Number(changed[item.id] || 0) !== (saved[item.id] ?? 0)));
     setQuantities((current) => ({ ...current, [id]: quantity }));
   }
 
@@ -96,6 +100,7 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
       });
       if (controller.signal.aborted) return;
       setQuantities(savedQuantities(saved.order));
+      onDraftChange?.(false);
       setResult({ bookingId, token, data: { ...saved, catalog } });
       setMessage({ text: "Snack selection saved." });
     } catch (error) {
@@ -111,6 +116,7 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved }) {
     <section className="snack-order" aria-labelledby={headingId}>
       <h2 id={headingId}>Add snacks and drinks</h2>
       <p>Optional. Stock is confirmed at checkout.</p>
+      <button type="button" className="nav-secondary" disabled={saving} onClick={() => setRevision(value => value + 1)}>Refresh snack menu</button>
       {menu.length === 0 ? <p>No snacks are available right now.</p> : (
         <form onSubmit={save}>
           <fieldset disabled={saving}>

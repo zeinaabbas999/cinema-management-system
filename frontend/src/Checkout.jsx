@@ -9,13 +9,26 @@ import ReleaseReservationButton from "./components/ReleaseReservationButton";
 export default function Checkout({ bookingId, token, onBack }) {
   return <CheckoutContent key={bookingId + ":" + token} bookingId={bookingId} token={token} onBack={onBack} />;
 }
+
+function savedPayment(bookingId, value) {
+  const key = `cnc-paymob-${bookingId}`;
+  try {
+    if (value === null) window.sessionStorage.removeItem(key);
+    else if (value !== undefined) window.sessionStorage.setItem(key, JSON.stringify(value));
+    else return JSON.parse(window.sessionStorage.getItem(key));
+  } catch { /* Storage can be disabled. */ }
+  return null;
+}
+
 function CheckoutContent({ bookingId, token, onBack }) {
   const [booking, setBooking] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [paymobAvailable, setPaymobAvailable] = useState(false);
-  const [paymobSession, setPaymobSession] = useState(null);
+  const [paymobSession, setPaymobSession] = useState(() => savedPayment(bookingId));
+  const [snacksDirty, setSnacksDirty] = useState(false);
+  const [quoteRefreshing, setQuoteRefreshing] = useState(false);
   const lock = useRef(false);
   const endpoint = "/api/bookings/" + encodeURIComponent(bookingId) + "/checkout";
   const seconds = useReservationSeconds(booking?.status === "PENDING" ? booking.holdExpiresAt : null);
@@ -28,19 +41,28 @@ function CheckoutContent({ bookingId, token, onBack }) {
   useEffect(() => {
     if (!bookingId || !token) return;
     const controller = new AbortController();
-    fetch(endpoint, { headers: { Authorization: "Bearer " + token }, signal: controller.signal })
+    let poll;
+    fetch(endpoint, { headers: { Authorization: "Bearer " + token }, signal: controller.signal, cache: "no-store" })
       .then(async response => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.message);
         if (!controller.signal.aborted) {
           setBooking(data.booking);
           setPaymobAvailable(data.paymobTestAvailable === true);
+          setQuoteRefreshing(false);
+          setError("");
+          if (data.booking.status === "PENDING" && data.booking.paymentStatus === "PENDING") {
+            poll = setTimeout(() => setRefresh(value => value + 1), 3000);
+          } else {
+            savedPayment(bookingId, null);
+            setPaymobSession(null);
+          }
         }
       }).catch(e => { if (!controller.signal.aborted) setError(e.message); });
-    return () => controller.abort();
+    return () => { controller.abort(); clearTimeout(poll); };
   }, [endpoint, bookingId, token, refresh]);
   async function startPaymobTest() {
-    if (lock.current || booking?.status !== "PENDING") return;
+    if (lock.current || snacksDirty || quoteRefreshing || booking?.status !== "PENDING" || seconds === 0 || ["PENDING", "SUCCESS"].includes(booking.paymentStatus)) return;
     lock.current = true;
     setBusy(true);
     setError("");
@@ -52,7 +74,10 @@ function CheckoutContent({ bookingId, token, onBack }) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message);
+      savedPayment(bookingId, data);
       setPaymobSession(data);
+      setBooking(current => ({ ...current, paymentStatus: "PENDING" }));
+      window.location.assign(data.checkoutUrl);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -68,6 +93,8 @@ function CheckoutContent({ bookingId, token, onBack }) {
   </section>;
   if (booking.status === "CONFIRMED") return <ETickets booking={booking} onBack={onBack} />;
   const pending = booking.status === "PENDING" && seconds !== 0;
+  const paymentInProgress = booking.paymentStatus === "PENDING";
+  const paymentRequiresReview = booking.paymentStatus === "SUCCESS" && booking.status !== "CONFIRMED";
   function editSeats(fresh = false) {
     const search = new URLSearchParams({ movie: booking.movieId });
     if (!fresh) search.set("booking", booking.id);
@@ -79,7 +106,7 @@ function CheckoutContent({ bookingId, token, onBack }) {
   return <section>
     <h1>Checkout</h1>
     {booking.status === "PENDING" && <ReservationCountdown seconds={seconds} />}
-    {(booking.status === "EXPIRED" || seconds === 0) && (
+    {(booking.status === "EXPIRED" || seconds === 0) && !paymentRequiresReview && (
       <><p role="status">Your seats have been released. Select seats again to make a new booking.</p>
         <button type="button" onClick={() => editSeats(true)}>Select seats again</button></>
     )}
@@ -98,8 +125,10 @@ function CheckoutContent({ bookingId, token, onBack }) {
             </>}
           </dl>
         </section>
-        {pending && <fieldset className="checkout-snacks" aria-label="Optional snacks" disabled={busy}>
-          <SnackPreOrder bookingId={bookingId} token={token} onOrderSaved={() => { setPaymobSession(null); setRefresh(x => x + 1); }} />
+        {pending && <fieldset className="checkout-snacks" aria-label="Optional snacks" disabled={busy || paymentInProgress || paymentRequiresReview}>
+          <SnackPreOrder bookingId={bookingId} token={token} onDraftChange={setSnacksDirty} onOrderSaved={() => {
+            setPaymobSession(null); setSnacksDirty(false); setQuoteRefreshing(true); setRefresh(x => x + 1);
+          }} />
         </fieldset>}
       </div>
       <section className="checkout-summary" aria-labelledby="checkout-summary-heading">
@@ -110,24 +139,28 @@ function CheckoutContent({ bookingId, token, onBack }) {
           <dt>Total</dt><dd><strong>EGP {booking.total}</strong></dd>
         </dl>
         {error && <p role="alert">{error}</p>}
+        {booking.paymentStatus === "FAILED" && pending && <p role="status">Payment was declined. You can try another card before your reservation expires.</p>}
+        {paymentRequiresReview && <p role="alert">Payment was received but the booking could not be confirmed. Contact customer service with booking reference {booking.id}.</p>}
+        {pending && paymentInProgress && <section>
+          <p role="status">Waiting for payment verification. This page updates automatically.</p>
+          {paymobSession && <a href={paymobSession.checkoutUrl}>Return to Paymob Test payment</a>}
+          <button type="button" onClick={() => setRefresh(value => value + 1)}>Check payment status</button>
+        </section>}
         {pending && !paymobAvailable && <p role="status">Paymob checkout is currently unavailable.</p>}
-        {pending && paymobAvailable && <section>
-          <button type="button" disabled={busy} onClick={startPaymobTest}>Prepare Paymob checkout</button>
-          {paymobSession && <p>
-            <a href={paymobSession.checkoutUrl} target="_blank" rel="noopener noreferrer">
-              Pay EGP {paymobSession.total} with Paymob Test (opens in a new tab)
-            </a>
-          </p>}
-          {paymobSession && <>
-            <p>After completing the test payment, return here to check your booking status.</p>
-            <button type="button" onClick={() => setRefresh(value => value + 1)}>Check payment status</button>
-          </>}
+        {pending && paymobAvailable && !paymentInProgress && !paymentRequiresReview && <section>
+          <button type="button" disabled={busy || seconds < 60 || snacksDirty || quoteRefreshing} onClick={startPaymobTest}>
+            {busy ? "Opening checkout…" : booking.paymentStatus === "FAILED" ? "Retry payment" : "Pay with Paymob Test"}
+          </button>
+          {seconds < 60 && <p>At least one minute must remain to start payment.</p>}
+          {snacksDirty && <p>Save your snack selection before continuing to payment.</p>}
+          {quoteRefreshing && <button type="button" onClick={() => setRefresh(value => value + 1)}>Refresh booking total</button>}
         </section>}
         <div className="customer-actions">
           {pending && <>
-            <button type="button" className="nav-secondary" disabled={busy} onClick={() => editSeats()}>Edit seats</button>
-            <ReleaseReservationButton bookingId={bookingId} token={token} disabled={busy} onReleased={() => editSeats(true)} />
+            <button type="button" className="nav-secondary" disabled={busy || paymentInProgress || paymentRequiresReview} onClick={() => editSeats()}>Edit seats</button>
+            <ReleaseReservationButton bookingId={bookingId} token={token} disabled={busy || paymentInProgress || paymentRequiresReview} onReleased={() => editSeats(true)} />
           </>}
+          {!pending && <button type="button" className="nav-secondary" onClick={onBack}>Back to movies</button>}
         </div>
       </section>
     </div>

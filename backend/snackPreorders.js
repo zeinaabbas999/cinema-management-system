@@ -22,6 +22,8 @@ const bookingFields = {
   holdExpiresAt: true,
   showtime: { select: { status: true, startTime: true } },
   snackOrder: { select: orderFields },
+  bookingSeats: { select: { priceAtBooking: true } },
+  payments: { select: { status: true } },
 };
 
 async function readBooking(db, bookingId, userId) {
@@ -46,7 +48,9 @@ function bookingProblem(booking) {
 }
 
 function summary(booking, order) {
-  const ticketSubtotal = booking.totalAmount;
+  const ticketSubtotal = booking.bookingSeats.length
+    ? booking.bookingSeats.reduce((total, seat) => total.plus(seat.priceAtBooking), new Prisma.Decimal(0))
+    : booking.totalAmount;
   const snackSubtotal = order?.totalAmount ?? new Prisma.Decimal(0);
 
   return {
@@ -111,6 +115,15 @@ async function retrySnackTransaction(operation) {
 }
 
 async function saveSnackOrder(tx, booking, items) {
+  if (booking.payments.some(payment => ["PENDING", "SUCCESS"].includes(payment.status))) {
+    return { problem: { status: 409, message: "Snacks cannot be changed while payment is being verified." } };
+  }
+  // Serialize draft changes with checkout preparation and seat edits.
+  const locked = await tx.booking.updateMany({
+    where: { id: booking.id, status: "PENDING", holdExpiresAt: { gt: new Date() } },
+    data: { updatedAt: new Date() },
+  });
+  if (!locked.count) return { problem: { status: 409, message: "Your reservation has expired." } };
   if (items.length === 0) {
     if (booking.snackOrder) await tx.snackOrder.delete({ where: { bookingId: booking.id } });
     return { data: summary(booking, null) };

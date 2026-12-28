@@ -23,11 +23,12 @@ function view(b) {
   })) : [];
   const snacks = b.snackOrder?.items.map(i => ({ name: i.snack.name, quantity: i.quantity, unitPrice: i.unitPrice.toFixed(2) })) ?? [];
   const snackTotal = b.snackOrder?.totalAmount ?? new Prisma.Decimal(0);
+  const paymentStatus = ["SUCCESS", "PENDING", "FAILED", "REFUNDED"].find(status => b.payments.some(payment => payment.status === status)) ?? null;
   return { id: b.id, showtimeId: b.showtimeId, movieId: b.showtime.movieId, status: b.status, holdExpiresAt: b.holdExpiresAt,
     movie: b.showtime.movie.title, hall: b.showtime.hall.name, startTime: b.showtime.startTime,
     seats: b.bookingSeats.map(s => s.seat.rowLabel + s.seat.seatNumber),
     ticketSubtotal: subtotal(b).toFixed(2), snackSubtotal: snackTotal.toFixed(2),
-    total: subtotal(b).plus(snackTotal).toFixed(2), snacks, tickets };
+    total: subtotal(b).plus(snackTotal).toFixed(2), snacks, tickets, paymentStatus };
 }
 class Problem extends Error { constructor(status, message) { super(message); this.status = status; } }
 function fail(res, e) {
@@ -76,6 +77,12 @@ function validateHoldAndPrice(b) {
   return { now, ids, snackTotal, total };
 }
 
+function ensureNoActivePayment(booking) {
+  if (booking.payments.some(payment => ["PENDING", "SUCCESS"].includes(payment.status))) {
+    throw new Problem(409, "A payment already exists for this booking. Check its status before trying again.");
+  }
+}
+
 checkout.post("/paymob-test", async (req, res) => {
   if (req.user.role !== "CUSTOMER") {
     return res.status(403).json({ message: "Customer account required." });
@@ -87,6 +94,7 @@ checkout.post("/paymob-test", async (req, res) => {
   try {
     const booking = await read(prisma, req.params.bookingId, req.user.id);
     if (!booking) throw new Problem(404, "Booking not found.");
+    ensureNoActivePayment(booking);
     const { now, total } = validateHoldAndPrice(booking);
     const deadline = Math.min(booking.holdExpiresAt.getTime(), booking.showtime.startTime.getTime());
     const expiresInSeconds = Math.floor((deadline - now.getTime()) / 1000);
@@ -102,6 +110,7 @@ checkout.post("/paymob-test", async (req, res) => {
         description: "CNC test booking",
         expiresInSeconds,
         callbackUrl: callback.url,
+        returnUrl: new URL(`/bookings/${encodeURIComponent(booking.id)}/checkout`, callback.url).href,
         billingData: {
           first_name: "CNC", last_name: "Test", email: "checkout@example.test",
           phone_number: "+201000000000", country: "EG", city: "Cairo",
@@ -113,6 +122,8 @@ checkout.post("/paymob-test", async (req, res) => {
     }
     await checkoutTransaction(async tx => {
       const current = await read(tx, booking.id, req.user.id);
+      if (!current) throw new Problem(404, "Booking not found.");
+      ensureNoActivePayment(current);
       const quote = validateHoldAndPrice(current);
       const originalSeats = new Set(booking.bookingSeats.map(seat => seat.seatId));
       if (!quote.total.eq(total) || quote.ids.size !== originalSeats.size ||
@@ -166,6 +177,7 @@ checkout.post("/confirm", async (req, res) => {
       const b = await read(tx, req.params.bookingId, req.user.id);
       if (!b) throw new Problem(404, "Booking not found.");
       if (b.status === "CONFIRMED") return { booking: view(b) };
+      ensureNoActivePayment(b);
       const { now, ids, snackTotal, total } = validateHoldAndPrice(b);
       if (outcome === "FAILED") {
         await tx.payment.create({ data: { bookingId: b.id, amount: total, method, status: "FAILED", transactionRef: randomUUID() } });
@@ -213,7 +225,11 @@ async function paymobWebhook(req, res) {
         const b = await tx.booking.findUnique({ where: { id: payment.bookingId }, include });
         const current = b?.payments.find(item => item.id === payment.id);
         // A declined checkout can be replaced after a seat edit. Never confirm from that old order.
-        if (current?.status === "FAILED") return;
+        if (current?.status === "FAILED") {
+          await tx.payment.updateMany({ where: { id: current.id, status: "FAILED" }, data: settled });
+          console.warn("Late Paymob Test success after decline requires review:", current.id);
+          return;
+        }
         if (current?.paymobTransactionId === transactionId) return;
         if (!current || current.paymobTransactionId) throw new Problem(400, "Payment already recorded.");
         const quote = validateHoldAndPrice(b);
