@@ -2,6 +2,7 @@
 const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
+const { hasUpcomingReservations, ReservationConflict } = require("./upcomingReservations");
 
 const adminHalls = Router();
 
@@ -147,13 +148,16 @@ adminHalls.patch("/:hallId/status", async (req, res) => {
       return res.status(400).json({ message: "A valid active status is required." });
     }
 
-    const hall = await prisma.hall.update({
-      where: { id: req.params.hallId },
-      data: { isActive },
-    });
+    const hall = await prisma.$transaction(async tx => {
+      if (!isActive && await hasUpcomingReservations(tx, { hallId: req.params.hallId })) {
+        throw new ReservationConflict("Cannot deactivate a hall with upcoming reservations or waitlist offers.");
+      }
+      return tx.hall.update({ where: { id: req.params.hallId }, data: { isActive } });
+    }, { isolationLevel: "Serializable" });
 
     return res.json({ hall });
   } catch (error) {
+    if (error instanceof ReservationConflict || error.code === "P2034") return res.status(409).json({ message: error instanceof ReservationConflict ? error.message : "The schedule changed. Try again." });
     if (error.code === "P2025") {
       return res.status(404).json({ message: "Hall not found." });
     }
@@ -338,13 +342,17 @@ adminHalls.patch("/:hallId/seats/:seatId", async (req, res) => {
       data.rowLabel = data.rowLabel.trim().toUpperCase();
     }
 
-    const seat = await prisma.seat.update({
-      where: { id: existingSeat.id },
-      data,
-    });
+    const seat = await prisma.$transaction(async tx => {
+      if (Object.entries(data).some(([key, value]) => existingSeat[key] !== value) &&
+          await hasUpcomingReservations(tx, { hallId: req.params.hallId, seatId: existingSeat.id })) {
+        throw new ReservationConflict("Cannot change a seat with upcoming reservations or waitlist offers.");
+      }
+      return tx.seat.update({ where: { id: existingSeat.id }, data });
+    }, { isolationLevel: "Serializable" });
 
     return res.json({ seat });
   } catch (error) {
+    if (error instanceof ReservationConflict || error.code === "P2034") return res.status(409).json({ message: error instanceof ReservationConflict ? error.message : "The schedule changed. Try again." });
     if (error.code === "P2002") {
       return res.status(409).json({
         message: "This seat position already exists in the hall.",
@@ -376,13 +384,16 @@ adminHalls.patch("/:hallId/seats/:seatId/status", async (req, res) => {
       return res.status(404).json({ message: "Seat not found in this hall." });
     }
 
-    const seat = await prisma.seat.update({
-      where: { id: existingSeat.id },
-      data: { isActive },
-    });
+    const seat = await prisma.$transaction(async tx => {
+      if (!isActive && await hasUpcomingReservations(tx, { hallId: req.params.hallId, seatId: existingSeat.id })) {
+        throw new ReservationConflict("Cannot deactivate a seat with upcoming reservations or waitlist offers.");
+      }
+      return tx.seat.update({ where: { id: existingSeat.id }, data: { isActive } });
+    }, { isolationLevel: "Serializable" });
 
     return res.json({ seat });
   } catch (error) {
+    if (error instanceof ReservationConflict || error.code === "P2034") return res.status(409).json({ message: error instanceof ReservationConflict ? error.message : "The schedule changed. Try again." });
     console.error("Seat status update failed:", error.code ?? error.name);
     return res.status(500).json({ message: "Could not update seat status." });
   }

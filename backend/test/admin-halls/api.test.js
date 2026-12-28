@@ -448,6 +448,30 @@ test(
       assert.ok(remainingSeat);
     });
 
+    await t.test("protects halls, seats and movies associated with upcoming bookings", async () => {
+      const hall = await createHall();
+      const seat = await createSeat(hall.id);
+      const showtime = await createShowtime(hall.id);
+      await prisma.movie.update({ where: { id: showtime.movieId }, data: { status: "NOW_SHOWING" } });
+      const booking = await prisma.booking.create({ data: { userId: adminId, showtimeId: showtime.id, status: "CONFIRMED", totalAmount: 100 } });
+      bookingIds.push(booking.id);
+      await prisma.bookingSeat.create({ data: { bookingId: booking.id, seatId: seat.id, priceAtBooking: 100 } });
+      for (const [url, body] of [
+        [`/${hall.id}/status`, { isActive: false }],
+        [`/${hall.id}/seats/${seat.id}/status`, { isActive: false }],
+        [`/${hall.id}/seats/${seat.id}`, { seatNumber: 2 }],
+      ]) assert.equal((await adminRequest(url, { method: "PATCH", body: JSON.stringify(body) })).status, 409);
+      for (const [suffix, body] of [["/archive", {}], ["", { status: "COMING_SOON" }], ["", { durationMin: 130 }]]) {
+        const response = await fetch(`${baseUrl}/api/admin/movies/${showtime.movieId}${suffix}`, {
+          method: "PATCH", headers: { Authorization: `Bearer ${adminToken}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
+        });
+        assert.equal(response.status, 409);
+      }
+      assert.equal((await prisma.hall.findUnique({ where: { id: hall.id } })).isActive, true);
+      assert.equal((await prisma.seat.findUnique({ where: { id: seat.id } })).seatNumber, 1);
+      assert.equal((await prisma.movie.findUnique({ where: { id: showtime.movieId } })).status, "NOW_SHOWING");
+    });
+
     await t.test("rejects resetting seats linked to allocations", async () => {
       const hall = await createHall();
       const seat = await createSeat(hall.id);

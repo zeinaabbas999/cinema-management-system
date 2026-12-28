@@ -7,6 +7,7 @@ const { randomUUID } = require("crypto");
 const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
+const { hasUpcomingReservations, ReservationConflict } = require("./upcomingReservations");
 
 const adminMovies = Router();
 
@@ -31,6 +32,21 @@ function requireAdmin(req, res, next) {
 }
 
 adminMovies.use(requireAuth, requireAdmin);
+
+async function updateMovieScheduleSafely(movieId, data) {
+  return prisma.$transaction(async tx => {
+    const existing = await tx.movie.findUnique({ where: { id: movieId } });
+    if (!existing) return null;
+    if (data.status !== undefined && data.status !== "NOW_SHOWING" && data.status !== existing.status &&
+        await hasUpcomingReservations(tx, { movieId })) {
+      throw new ReservationConflict("Cannot hide or archive a movie with upcoming reservations or waitlist offers.");
+    }
+    if (data.durationMin !== undefined && data.durationMin !== existing.durationMin && await tx.showtime.count({
+      where: { movieId, status: "SCHEDULED", startTime: { gt: new Date() } },
+    })) throw new ReservationConflict("Cannot change movie duration while future showtimes are scheduled.");
+    return tx.movie.update({ where: { id: movieId }, data });
+  }, { isolationLevel: "Serializable" });
+}
 
 // Configure movie poster uploads.
 const uploadStorage = multer.diskStorage({
@@ -235,13 +251,12 @@ adminMovies.patch("/:movieId", async (req, res) => {
     if (durationMin !== undefined) data.durationMin = durationMin;
     if (body.status !== undefined) data.status = body.status;
 
-    const movie = await prisma.movie.update({
-      where: { id: req.params.movieId },
-      data,
-    });
+    const movie = await updateMovieScheduleSafely(req.params.movieId, data);
+    if (!movie) return res.status(404).json({ message: "Movie not found." });
 
     return res.json({ movie });
   } catch (error) {
+    if (error instanceof ReservationConflict || error.code === "P2034") return res.status(409).json({ message: error instanceof ReservationConflict ? error.message : "The schedule changed. Try again." });
     if (error.code === "P2025") {
       return res.status(404).json({ message: "Movie not found." });
     }
@@ -254,13 +269,12 @@ adminMovies.patch("/:movieId", async (req, res) => {
 // Archive a movie.
 adminMovies.patch("/:movieId/archive", async (req, res) => {
   try {
-    const movie = await prisma.movie.update({
-      where: { id: req.params.movieId },
-      data: { status: "ARCHIVED" },
-    });
+    const movie = await updateMovieScheduleSafely(req.params.movieId, { status: "ARCHIVED" });
+    if (!movie) return res.status(404).json({ message: "Movie not found." });
 
     return res.json({ movie });
   } catch (error) {
+    if (error instanceof ReservationConflict || error.code === "P2034") return res.status(409).json({ message: error instanceof ReservationConflict ? error.message : "The schedule changed. Try again." });
     if (error.code === "P2025") {
       return res.status(404).json({ message: "Movie not found." });
     }
