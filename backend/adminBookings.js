@@ -13,6 +13,7 @@ const fields = {
   user: { select: { name: true, email: true } },
   showtime: { select: { id: true, startTime: true, endTime: true, status: true, movie: { select: { title: true } }, hall: { select: { name: true } } } },
   bookingSeats: { select: { priceAtBooking: true, seat: { select: { rowLabel: true, seatNumber: true } } } },
+  snackOrder: { select: { totalAmount: true } },
   payments: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, amount: true, method: true, paidAt: true } },
 };
 const dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -34,8 +35,11 @@ function validDate(s) {
   const date = new Date(s + "T00:00:00Z");
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === s;
 }
-function serialize(b) {
-  return { ...b, totalAmount: b.totalAmount.toFixed(2),
+function serialize({ snackOrder, ...b }) {
+  const totalAmount = b.status === "PENDING" && b.bookingSeats.length
+    ? b.bookingSeats.reduce((total, seat) => total.plus(seat.priceAtBooking), b.totalAmount.mul(0)).plus(snackOrder?.totalAmount ?? 0)
+    : b.totalAmount;
+  return { ...b, totalAmount: totalAmount.toFixed(2),
     bookingSeats: b.bookingSeats.map(s => ({ ...s, priceAtBooking: s.priceAtBooking.toFixed(2) })),
     payments: b.payments.map(p => ({ ...p, amount: p.amount.toFixed(2) })) };
 }

@@ -100,6 +100,7 @@ account.get("/bookings", async (req, res) => {
           status: true,
           totalAmount: true,
           holdExpiresAt: true,
+          snackOrder: { select: { totalAmount: true } },
           showtime: {
             select: {
               startTime: true,
@@ -110,14 +111,19 @@ account.get("/bookings", async (req, res) => {
           },
           bookingSeats: {
             orderBy: [{ seat: { rowLabel: "asc" } }, { seat: { seatNumber: "asc" } }],
-            select: { seat: { select: { rowLabel: true, seatNumber: true } } },
+            select: { priceAtBooking: true, seat: { select: { rowLabel: true, seatNumber: true } } },
           },
         },
       }),
     ], { isolationLevel: "RepeatableRead" });
 
     return res.json({
-      bookings: bookings.map((booking) => ({ ...booking, totalAmount: booking.totalAmount.toFixed(2) })),
+      bookings: bookings.map(({ snackOrder, bookingSeats, ...booking }) => {
+        const totalAmount = booking.status === "PENDING" && bookingSeats.length
+          ? bookingSeats.reduce((total, seat) => total.plus(seat.priceAtBooking), booking.totalAmount.mul(0)).plus(snackOrder?.totalAmount ?? 0)
+          : booking.totalAmount;
+        return { ...booking, totalAmount: totalAmount.toFixed(2), bookingSeats: bookingSeats.map(({ seat }) => ({ seat })) };
+      }),
       total, page: pageNumber, pageSize,
     });
   } catch (error) {

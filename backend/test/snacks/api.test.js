@@ -16,7 +16,7 @@ test("customer snack pre-order API", {
   const prisma = require("../../db");
   const server = app.listen(0, "127.0.0.1");
   const ids = Object.fromEntries(
-    ["buyer", "other", "movie", "hall", "showtime", "booking", "popcorn", "soda", "hidden"].map(
+    ["buyer", "other", "movie", "hall", "seat", "showtime", "booking", "popcorn", "soda", "hidden"].map(
       (name) => [name, randomUUID()],
     ),
   );
@@ -29,10 +29,12 @@ test("customer snack pre-order API", {
       });
       await prisma.$transaction([
         prisma.snackOrder.deleteMany({ where: { bookingId: ids.booking } }),
+        prisma.bookingSeat.deleteMany({ where: { bookingId: ids.booking } }),
         prisma.booking.deleteMany({ where: { id: ids.booking } }),
         prisma.snack.deleteMany({ where: { id: { in: [ids.popcorn, ids.soda, ids.hidden] } } }),
         prisma.showtime.deleteMany({ where: { id: ids.showtime } }),
         prisma.movie.deleteMany({ where: { id: ids.movie } }),
+        prisma.seat.deleteMany({ where: { id: ids.seat } }),
         prisma.hall.deleteMany({ where: { id: ids.hall } }),
         prisma.user.deleteMany({ where: { id: { in: [ids.buyer, ids.other] } } }),
       ]);
@@ -54,6 +56,7 @@ test("customer snack pre-order API", {
   })) });
   await prisma.movie.create({ data: { id: ids.movie, title: "Snack test movie", durationMin: 90 } });
   await prisma.hall.create({ data: { id: ids.hall, name: ids.hall } });
+  await prisma.seat.create({ data: { id: ids.seat, hallId: ids.hall, rowLabel: "A", seatNumber: 1 } });
   await prisma.showtime.create({ data: {
     id: ids.showtime, movieId: ids.movie, hallId: ids.hall,
     startTime: later(60), endTime: later(150), basePrice: "150.00",
@@ -61,6 +64,7 @@ test("customer snack pre-order API", {
   await prisma.booking.create({ data: {
     id: ids.booking, userId: ids.buyer, showtimeId: ids.showtime,
     holdExpiresAt: later(10), totalAmount: "150.00",
+    bookingSeats: { create: { seatId: ids.seat, priceAtBooking: "150.00" } },
   } });
   await prisma.snack.createMany({ data: [
     { id: ids.popcorn, name: "Popcorn", price: "60.25", stockQuantity: 3 },
@@ -129,7 +133,9 @@ test("customer snack pre-order API", {
     assert.deepEqual((await request()).data.order, result.data.order);
     assert.equal((await prisma.snack.findUniqueOrThrow({ where: { id: ids.popcorn } })).stockQuantity, 3);
     const booking = await prisma.booking.findUniqueOrThrow({ where: { id: ids.booking } });
-    assert.equal(booking.totalAmount.toFixed(2), "150.00");
+    assert.equal(booking.totalAmount.toFixed(2), "296.00");
+    const history = await fetch(origin + "/api/account/bookings", { headers: { Authorization: "Bearer " + token } });
+    assert.equal((await history.json()).bookings.find(item => item.id === ids.booking).totalAmount, "296.00");
   });
 
   await t.test("rejects invalid, unavailable and over-stock quantities and preserves the saved draft", async () => {
@@ -153,6 +159,7 @@ test("customer snack pre-order API", {
     assert.equal((await request({ items })).data.snackSubtotal, "60.25");
     assert.equal((await request({ items: [] })).data.order, null);
     assert.equal((await request({ items: [] })).data.estimatedTotal, "150.00");
+    assert.equal((await prisma.booking.findUniqueOrThrow({ where: { id: ids.booking } })).totalAmount.toFixed(2), "150.00");
   });
 
   await t.test("adds menu items to the signed-in customer's hold without replacing existing items", async () => {

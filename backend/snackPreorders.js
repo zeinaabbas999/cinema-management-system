@@ -18,7 +18,6 @@ const orderFields = {
 const bookingFields = {
   id: true,
   status: true,
-  totalAmount: true,
   holdExpiresAt: true,
   showtime: { select: { status: true, startTime: true } },
   snackOrder: { select: orderFields },
@@ -47,10 +46,12 @@ function bookingProblem(booking) {
   return null;
 }
 
+function ticketTotal(booking) {
+  return booking.bookingSeats.reduce((total, seat) => total.plus(seat.priceAtBooking), new Prisma.Decimal(0));
+}
+
 function summary(booking, order) {
-  const ticketSubtotal = booking.bookingSeats.length
-    ? booking.bookingSeats.reduce((total, seat) => total.plus(seat.priceAtBooking), new Prisma.Decimal(0))
-    : booking.totalAmount;
+  const ticketSubtotal = ticketTotal(booking);
   const snackSubtotal = order?.totalAmount ?? new Prisma.Decimal(0);
 
   return {
@@ -126,6 +127,7 @@ async function saveSnackOrder(tx, booking, items) {
   if (!locked.count) return { problem: { status: 409, message: "Your reservation has expired." } };
   if (items.length === 0) {
     if (booking.snackOrder) await tx.snackOrder.delete({ where: { bookingId: booking.id } });
+    await tx.booking.update({ where: { id: booking.id }, data: { totalAmount: ticketTotal(booking) } });
     return { data: summary(booking, null) };
   }
 
@@ -148,8 +150,9 @@ async function saveSnackOrder(tx, booking, items) {
     lines.push({ snackId, quantity, unitPrice: snack.price });
   }
 
-  if (totalAmount.gt("99999999.99")) {
-    return { problem: { status: 400, message: "The snack total is too large." } };
+  const bookingTotal = ticketTotal(booking).plus(totalAmount);
+  if (bookingTotal.gt("99999999.99")) {
+    return { problem: { status: 400, message: "The booking total is too large." } };
   }
 
   // A pending order is a draft. Checkout must recheck and reserve stock atomically.
@@ -159,6 +162,7 @@ async function saveSnackOrder(tx, booking, items) {
     update: { totalAmount, items: { deleteMany: {}, create: lines } },
     select: orderFields,
   });
+  await tx.booking.update({ where: { id: booking.id }, data: { totalAmount: bookingTotal } });
   return { data: summary(booking, order) };
 }
 
