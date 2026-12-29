@@ -20,14 +20,17 @@ export function snackPhoto(group, imageUrl) {
 const popcornName = /^((?:Salted|Caramel|Cheese) Popcorn)(?: \((Small|Medium|Large)\))?$/;
 const otherSizedName = /^((?:Blueberry|Raspberry) Slushie|Nachos)(?: \((Regular|Medium)\))?$/;
 const sizes = ["Small", "Regular", "Medium", "Large"];
-const categories = ["Popcorn", "Slushies", "Nachos", "Drinks"];
+const categories = ["Popcorn", "Slushies", "Hot snacks", "Chocolates & Sweets", "Chips", "Drinks", "Other snacks"];
 const featuredOrder = ["Salted Popcorn", "Caramel Popcorn", "Cheese Popcorn", "Blueberry Slushie", "Raspberry Slushie", "Nachos", "Cola", "Sprite", "Red Bull"];
 
 export function snackCategory(name) {
+  if (/\b(chicken|nachos?|hot dogs?|fries|nuggets?|pizza|burgers?|pretzels?|mozzarella sticks?)\b/i.test(name)) return "Hot snacks";
   if (/popcorn/i.test(name)) return "Popcorn";
   if (/slush/i.test(name)) return "Slushies";
-  if (/nacho/i.test(name)) return "Nachos";
-  return "Drinks";
+  if (/\b(chips|crisps|crackers|lay['’]?s|takis|doritos|pringles|cheetos|ruffles)\b/i.test(name)) return "Chips";
+  if (/\b(chocolates?|sweets?|cand(?:y|ies)|gumm(?:y|ies)|bounty|kinder|bueno|twix|snickers|mars|kit[ -]?kat|skittles|oreo|maltesers|m\s*&\s*m['’]?s?)\b/i.test(name)) return "Chocolates & Sweets";
+  if (/\b(cola|coke|pepsi|sprite|red bull|iced tea|tea|coffee|juice|water|soda|fanta|mirinda|7[ -]?up|drink|lemonade|milkshake|energy drink)\b/i.test(name)) return "Drinks";
+  return "Other snacks";
 }
 
 export function compareSnackNames(a, b) {

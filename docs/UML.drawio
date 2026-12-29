@@ -1,6 +1,6 @@
-﻿<mxfile host="app.diagrams.net" agent="Codex">
+<mxfile host="app.diagrams.net">
   <diagram id="domain-class" name="Class diagram">
-    <mxGraphModel dx="910" dy="640" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1680" pageHeight="1190" math="0" shadow="0">
+    <mxGraphModel dx="1655" dy="1164" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1680" pageHeight="1190" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -43,8 +43,8 @@
         <mxCell id="SeatAllocation" parent="1" style="fontFamily=Helvetica;rounded=0;html=1;whiteSpace=wrap;overflow=fill;spacing=0;align=left;verticalAlign=top;fillColor=#ffffff;strokeColor=#000000;fontSize=13;" value="&lt;div style=&quot;padding:6px 8px;color:#000000;font-size:14px;font-weight:bold;border-bottom:1px solid #000000;&quot;&gt;SeatAllocation&lt;/div&gt;&lt;div style=&quot;padding:6px 8px;color:#000000;line-height:17px;&quot;&gt;id : String&lt;br&gt;status : AllocationStatus&lt;br&gt;expiresAt : DateTime?&lt;/div&gt;" vertex="1">
           <mxGeometry height="94" width="235" x="1050" y="560" as="geometry" />
         </mxCell>
-        <mxCell id="Payment" parent="1" style="fontFamily=Helvetica;rounded=0;html=1;whiteSpace=wrap;overflow=fill;spacing=0;align=left;verticalAlign=top;fillColor=#ffffff;strokeColor=#000000;fontSize=13;" value="&lt;div style=&quot;padding:6px 8px;color:#000000;font-size:14px;font-weight:bold;border-bottom:1px solid #000000;&quot;&gt;Payment&lt;/div&gt;&lt;div style=&quot;padding:6px 8px;color:#000000;line-height:17px;&quot;&gt;id : String&lt;br&gt;amount : Decimal&lt;br&gt;method : PaymentMethod&lt;br&gt;status : PaymentStatus&lt;br&gt;transactionRef : String?&lt;br&gt;paidAt : DateTime?&lt;/div&gt;" vertex="1">
-          <mxGeometry height="145" width="235" x="390" y="825" as="geometry" />
+        <mxCell id="Payment" parent="1" style="fontFamily=Helvetica;rounded=0;html=1;whiteSpace=wrap;overflow=fill;spacing=0;align=left;verticalAlign=top;fillColor=#ffffff;strokeColor=#000000;fontSize=13;" value="&lt;div style=&quot;padding:6px 8px;color:#000000;font-size:14px;font-weight:bold;border-bottom:1px solid #000000;&quot;&gt;Payment&lt;/div&gt;&lt;div style=&quot;padding:6px 8px;color:#000000;line-height:17px;&quot;&gt;id : String&lt;br&gt;amount : Decimal&lt;br&gt;method : PaymentMethod&lt;br&gt;status : PaymentStatus&lt;br&gt;transactionRef : String?&lt;br&gt;paymobOrderId : String?&lt;br&gt;paymobTransactionId : String?&lt;br&gt;paymobIntegrationId : Int?&lt;br&gt;paidAt : DateTime?&lt;/div&gt;" vertex="1">
+          <mxGeometry height="196" width="235" x="390" y="825" as="geometry" />
         </mxCell>
         <mxCell id="Ticket" parent="1" style="fontFamily=Helvetica;rounded=0;html=1;whiteSpace=wrap;overflow=fill;spacing=0;align=left;verticalAlign=top;fillColor=#ffffff;strokeColor=#000000;fontSize=13;" value="&lt;div style=&quot;padding:6px 8px;color:#000000;font-size:14px;font-weight:bold;border-bottom:1px solid #000000;&quot;&gt;Ticket&lt;/div&gt;&lt;div style=&quot;padding:6px 8px;color:#000000;line-height:17px;&quot;&gt;id : String&lt;br&gt;ticketCode : String&lt;br&gt;issuedAt : DateTime&lt;br&gt;checkedInAt : DateTime?&lt;/div&gt;" vertex="1">
           <mxGeometry height="111" width="235" x="720" y="825" as="geometry" />

@@ -2,8 +2,9 @@ import { expect, test } from "@playwright/test";
 import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
+import { Buffer } from "node:buffer";
 
-let fixture, origin, email, staffEmail, password, movieTitle, movieId, showtimeId;
+let fixture, origin, email, staffEmail, adminEmail, password, movieTitle, movieId, showtimeId;
 
 test.beforeAll(async () => {
   fixture = fork(fileURLToPath(new URL("./fixture.cjs", import.meta.url)));
@@ -11,7 +12,7 @@ test.beforeAll(async () => {
     once(fixture, "message").then(([data]) => data),
     once(fixture, "exit").then(([code]) => { throw new Error("Browser test fixture exited: " + code); }),
   ]);
-  ({ origin, email, staffEmail, password, movieTitle, movieId, showtimeId } = result);
+  ({ origin, email, staffEmail, adminEmail, password, movieTitle, movieId, showtimeId } = result);
 });
 
 test.afterAll(async () => {
@@ -71,10 +72,44 @@ test("staff can create a walk-in cash booking and view printable QR tickets", as
   await page.getByRole("radio").check();
   await page.getByRole("button", { name: "Book tickets" }).click();
   await page.getByRole("button", { name: "Seat A1, available" }).click();
+  await page.getByRole("button", { name: "Seat A2, available" }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Confirm cash payment" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Confirm cash", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Booking Confirmation" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Ticket QR code for seat A1" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Ticket QR code for seat A2" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Print tickets" })).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  const printCards = page.locator(".counter-ticket-confirmation .ticket-card");
+  await expect(printCards).toHaveCount(2);
+  for (const card of await printCards.all()) {
+    await expect(card.getByRole("heading", { name: movieTitle })).toBeVisible();
+    await expect(card.getByText("Booking reference")).toBeVisible();
+    await expect(card.getByRole("img", { name: /Ticket QR code/ })).toBeVisible();
+  }
+  const pdf = await page.pdf({ preferCSSPageSize: true });
+  const pages = pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? [];
+  expect(pages).toHaveLength(2);
+});
+
+test("administrator changes the homepage movie and uploads its matching banner", async ({ page }) => {
+  await signIn(page, adminEmail);
+  await page.goto(`${origin}/admin/movies`);
+  await page.getByText("Homepage banner", { exact: true }).click();
+  await page.getByLabel("Featured movie").selectOption(movieId);
+  await page.getByLabel("Landscape banner").setInputFiles({
+    name: "banner.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aUQ0AAAAASUVORK5CYII=", "base64"),
+  });
+  await expect(page.locator(".homepage-banner-preview strong")).toHaveText(movieTitle);
+  await page.getByRole("button", { name: "Save homepage banner" }).click();
+  await expect(page.getByText("Homepage banner updated.")).toBeVisible();
+  await page.goto(origin);
+  await expect(page.locator(".cinema-hero h1")).toHaveText(movieTitle);
+  await expect(page.locator(".cinema-hero-artwork")).toHaveAttribute("src", /^\/uploads\/homepage-banners\//);
+  await expect.poll(() => page.locator(".cinema-hero-artwork").evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  await page.reload();
+  await expect(page.locator(".cinema-hero h1")).toHaveText(movieTitle);
 });

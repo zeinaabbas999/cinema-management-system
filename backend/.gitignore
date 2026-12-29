@@ -4,3 +4,6 @@ node_modules
 
 /generated/prisma
 /uploads/snack-images/
+/uploads/homepage-banners/
+/uploads/.homepage-banner.json
+/uploads/.homepage-banner-*.tmp

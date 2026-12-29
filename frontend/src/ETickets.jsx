@@ -8,7 +8,7 @@ const showtimeFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Cairo",
 });
 
-function Ticket({ ticket }) {
+function Ticket({ ticket, printBooking }) {
   const [qr, setQr] = useState(null);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -19,16 +19,29 @@ function Ticket({ ticket }) {
     return () => { active = false; };
   }, [ticket.code]);
   return <article className="ticket-card">
+    {printBooking && <div className="counter-ticket-print-details">
+      <div className="counter-ticket-print-brand">
+        <img src="/cnc-favicon.png" alt="" />
+        <strong>Cairo National Cinema</strong>
+      </div>
+      <h2>{printBooking.movie}</h2>
+      <dl>
+        <dt>Hall</dt><dd>{printBooking.hall}</dd>
+        <dt>Showtime</dt><dd>{showtimeFormat.format(new Date(printBooking.startTime))} (Cairo time)</dd>
+        <dt>Payment</dt><dd>{printBooking.paymentMethod === "CASH" ? "Cash" : "Card"}</dd>
+        <dt>Booking reference</dt><dd><code>{printBooking.id}</code></dd>
+      </dl>
+    </div>}
     <h3>Seat {ticket.seat}</h3>
-    {qr && <img src={qr} alt={"Ticket QR code for seat " + ticket.seat} />}
+    {qr && <img className="ticket-qr" src={qr} alt={"Ticket QR code for seat " + ticket.seat} />}
     {error && <p role="alert">QR code unavailable. Use the ticket code below.</p>}
     <p><span>Ticket code</span> <code>{ticket.code}</code></p>
   </article>;
 }
 
-export function TicketGrid({ tickets }) {
+export function TicketGrid({ tickets, printBooking }) {
   return <div className="ticket-grid">
-    {tickets.map(ticket => <Ticket key={ticket.code} ticket={ticket} />)}
+    {tickets.map(ticket => <Ticket key={ticket.code} ticket={ticket} printBooking={printBooking} />)}
   </div>;
 }
 
@@ -48,7 +61,7 @@ export default function ETickets({ booking, onBack, printable = false }) {
     </section>
     <section className="booking-confirmation-tickets" aria-labelledby="booking-tickets-heading">
       <h2 id="booking-tickets-heading">Your E-Tickets</h2>
-      <TicketGrid tickets={booking.tickets} />
+      <TicketGrid tickets={booking.tickets} printBooking={printable ? booking : undefined} />
     </section>
     {printable ? <div className="customer-actions counter-ticket-actions">
       <button type="button" onClick={() => window.print()}>Print tickets</button>

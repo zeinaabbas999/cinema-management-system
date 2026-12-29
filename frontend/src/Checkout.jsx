@@ -9,6 +9,7 @@ import { compareSnackNames } from "./snacks/snackCatalog";
 import { useDialog } from "./components/dialogContext";
 import "./components/CounterPayment.css";
 import "./components/CheckoutTimer.css";
+import "./components/BookingActions.css";
 
 export default function Checkout({ bookingId, token, role, onBack }) {
   return <CheckoutContent key={bookingId + ":" + token} bookingId={bookingId} token={token} role={role} onBack={onBack} />;
@@ -171,13 +172,13 @@ function CheckoutContent({ bookingId, token, role, onBack }) {
         {error && <p role="alert">{error}</p>}
         {booking.paymentStatus === "FAILED" && pending && <p role="status">{staff ? "Card payment was declined. Try again or choose cash before the reservation expires." : "Payment was declined. You can try another card before your reservation expires."}</p>}
         {paymentRequiresReview && <p role="alert">Payment was received but the booking could not be confirmed. Contact customer service with booking reference {booking.id}.</p>}
-        {pending && paymentInProgress && <section>
+        {pending && paymentInProgress && <section className="checkout-payment-actions">
           <p role="status">Waiting for payment verification. This page updates automatically.</p>
           {paymobSession && <a href={paymobSession.checkoutUrl}>Return to Paymob Test payment</a>}
           {error && <button type="button" onClick={() => setRefresh(value => value + 1)}>Retry status check</button>}
         </section>}
         {!staff && pending && !paymobAvailable && <p role="status">Paymob checkout is currently unavailable.</p>}
-        {!staff && pending && paymobAvailable && !paymentInProgress && !paymentRequiresReview && <section>
+        {!staff && pending && paymobAvailable && !paymentInProgress && !paymentRequiresReview && <section className="checkout-payment-actions">
           <button type="button" disabled={busy || seconds < 60 || snacksDirty || quoteRefreshing} onClick={startPaymobTest}>
             {busy ? "Opening checkout…" : booking.paymentStatus === "FAILED" ? "Retry payment" : "Pay with Paymob Test"}
           </button>

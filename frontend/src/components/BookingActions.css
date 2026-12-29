@@ -1,0 +1,63 @@
+.customer-layout .waitlist .waitlist-actions {
+  margin-top: .85rem;
+  gap: .65rem;
+}
+
+.customer-layout .waitlist fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .8rem 1rem;
+  align-items: start;
+}
+
+.customer-layout .waitlist fieldset :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+
+.customer-layout .waitlist fieldset > :is(p, button) {
+  grid-column: 1 / -1;
+  margin: 0;
+  justify-self: start;
+}
+
+.customer-layout .checkout-summary .checkout-payment-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .75rem;
+  margin-block: .9rem;
+}
+
+.customer-layout .checkout-summary .checkout-payment-actions > p {
+  margin: 0;
+}
+
+.customer-layout .checkout-summary > .customer-actions {
+  margin-top: 1rem;
+  gap: .65rem;
+}
+
+.customer-layout .checkout-summary .counter-payment .customer-actions {
+  gap: .65rem;
+}
+
+.customer-layout .checkout-summary .customer-actions > [role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.customer-layout .checkout-snacks form fieldset > button[type="submit"] {
+  margin-top: .75rem;
+}
+
+@media (max-width: 36rem) {
+  .customer-layout .waitlist fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .customer-layout .checkout-summary :is(.checkout-payment-actions, .customer-actions) > button,
+  .customer-layout .waitlist .waitlist-actions > button {
+    width: 100%;
+  }
+}

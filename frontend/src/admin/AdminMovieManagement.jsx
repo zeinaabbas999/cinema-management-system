@@ -3,6 +3,7 @@ import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
 import { useDialog } from "../components/dialogContext";
 import { confirmScreeningCancellation } from "./confirmScreeningCancellation";
+import HomepageBannerManagement from "./HomepageBannerManagement";
 
 const EMPTY_FORM = {
   title: "",
@@ -240,6 +241,8 @@ export default function AdminMovieManagement({ token }) {
 
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
+
+      <HomepageBannerManagement token={token} movies={movies} />
 
       <section>
         <h2>{editingId ? "Edit Movie" : "Add New Movie"}</h2>

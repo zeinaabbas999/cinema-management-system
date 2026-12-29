@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import "./components/BookingActions.css";
 
 const seatTypes = {
   STANDARD: "Standard",
@@ -157,27 +158,30 @@ function WaitlistContent({ token, showtimeId, showtimeLabel, full, onUpdated }) 
                       <p>
                         Expires: {dateFormat.format(new Date(entry.activeOffer.expiresAt))} (Cairo time)
                       </p>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          changeWaitlist(
-                            "/offers/" + encodeURIComponent(entry.activeOffer.id) + "/accept",
-                            { method: "POST" }
-                          )
-                        }
-                      >
-                        {busy ? "Accepting…" : "Accept Offer"}
-                      </button>
                     </div>
                   )}
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => changeWaitlist("/" + encodeURIComponent(entry.id), { method: "DELETE" })}
-                  >
-                    Leave waitlist
-                  </button>
+                  <div className="customer-actions waitlist-actions">
+                    {entry.activeOffer?.status === "PENDING" && <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        changeWaitlist(
+                          "/offers/" + encodeURIComponent(entry.activeOffer.id) + "/accept",
+                          { method: "POST" }
+                        )
+                      }
+                    >
+                      {busy ? "Accepting…" : "Accept Offer"}
+                    </button>}
+                    <button
+                      type="button"
+                      className="nav-secondary"
+                      disabled={busy}
+                      onClick={() => changeWaitlist("/" + encodeURIComponent(entry.id), { method: "DELETE" })}
+                    >
+                      Leave waitlist
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -192,7 +196,6 @@ function WaitlistContent({ token, showtimeId, showtimeLabel, full, onUpdated }) 
                   <input type="number" min={1} max={10} step={1} required value={seatCount}
                     onChange={(event) => setSeatCount(event.target.value)} />
                 </label>
-                <p>Seats requested together will be next to each other in the same row.</p>
                 <label htmlFor={seatTypeId}>Preferred seat type
                   <select id={seatTypeId} value={preferredSeatType}
                     onChange={(event) => setPreferredSeatType(event.target.value)}>
@@ -202,6 +205,7 @@ function WaitlistContent({ token, showtimeId, showtimeLabel, full, onUpdated }) 
                     ))}
                   </select>
                 </label>
+                <p>Seats requested together will be next to each other in the same row.</p>
                 <button type="submit">{busy ? "Joining…" : "Join waitlist"}</button>
               </fieldset>
             </form>

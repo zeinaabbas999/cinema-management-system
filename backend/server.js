@@ -11,6 +11,7 @@ const { getJwtSecret, requireAuth } = require("./auth");
 const { matchWaitlistForShowtime, expireWaitlistEntries } = require("./waitlistMatching");
 const { expireBookingHolds } = require("./bookingHolds");
 const { uploadDirectory, bundledUploads } = require("./uploadStorage");
+const { homepageBanner, adminHomepageBanner } = require("./homepageBanner");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -401,6 +402,8 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
 });
 
 app.use("/api/movies", require("./movies"));
+app.use("/api/homepage-banner", homepageBanner);
+app.use("/api/admin/homepage-banner", adminHomepageBanner);
 app.use("/api/bookings", require("./bookings"));
 app.use("/api/waitlist", require("./waitlist"));
 app.use("/api/notifications", require("./notifications"));

@@ -42,7 +42,7 @@ It also provides staff and administrators with interfaces to manage cinema opera
 ## Milestone 4 – Feature Development & Integration
 
 **Period:** November–December 2026  
-**Status:** Substantially completed; final integration and validation continue.
+**Status:** Integrated on main on December 29, 2026. Final UI refinements await merge.
 
 - Implemented customer-facing functionality.
 - Implemented administrative management functionality.
@@ -52,11 +52,12 @@ It also provides staff and administrators with interfaces to manage cinema opera
 - Used GitHub branches and pull requests for collaboration.
 - Continued integrating individual contributions into the main application.
 - Worked on resolving integration issues and verifying the combined system.
+- Integrated Paymob Test checkout, reservation editing and expiry, waitlist notifications, staff walk-in booking and counter payments, administrative payment review, and cinema screening management.
 
 ## Milestone 5 – System Design, Documentation & Testing
 
 **Period:** December 2026  
-**Status:** In progress
+**Status:** Core testing completed. Final documentation and production checks in progress.
 
 - Prepared UML diagrams to represent the system's structure and behavior.
 - Worked on the project's technical and supporting documentation.
@@ -64,6 +65,7 @@ It also provides staff and administrators with interfaces to manage cinema opera
 - Reviewed the functionality of the integrated system.
 - Identified issues and areas requiring further verification.
 - Continued validating the application before final submission.
+- Passed 155 backend tests locally and both 24-request seat concurrency scenarios. Added frontend component testing and Playwright browser tests. Passed the final branch's 14 frontend tests, four browser tests, lint and build locally.
 
 **Team contributions:**
 - One team member contributed to the UML documentation by preparing one UML diagram alongside their CI/CD and deployment responsibilities.
@@ -77,6 +79,7 @@ It also provides staff and administrators with interfaces to manage cinema opera
 - Established the GitHub Actions CI/CD workflow.
 - Configured automated backend testing.
 - Configured frontend unit testing, linting, and production build checks.
+- Added component and end-to-end browser checks to the existing workflow. Serialized deployment jobs to avoid overlapping Azure deployments.
 - Prepared the application deployment package.
 - Configured the workflow to support automated deployment to Azure.
 - Verified the workflow and its automated checks.
@@ -93,12 +96,12 @@ It also provides staff and administrators with interfaces to manage cinema opera
 - Connected the deployed backend to the Azure PostgreSQL database.
 - Deployed the application to Azure App Service.
 - Configured the application to serve the production frontend and backend.
-- Verified the deployed website and database connectivity.
-- Identified final end-to-end testing, including payment checkout verification, as remaining work.
+- Verified deployed website and public database-backed endpoints. The December 29 main workflow passed testing and Azure deployment.
+- Final sandbox payment verification, uploaded-image storage restoration and verification, and deployment of the last UI refinements remain.
 
 
 ## Final Deliverable
 
 A cloud-deployed, functional single-cinema booking and management web application with customer, staff, and administrator functionality.
 
-Final integrated testing and verification of all application workflows remain part of the final project validation.
+Final submission includes the SRS, updated editable UML diagrams, technical guide, milestone and Scrum records, and evidence from the automated testing and deployment pipeline. Production checks and final documentation review remain before discussion.

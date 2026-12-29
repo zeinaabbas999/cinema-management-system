@@ -1,5 +1,11 @@
 # Scrum Meeting Minutes
 
+- **Development methodology:** Agile Scrum
+- **Scrum Master:** Zeina Ahmed Abbass
+- **Project agreement date:** November 4, 2026
+
+The team works in increments, maintains the GitHub project backlog, reviews completed features and plans the next tasks during Scrum meetings. Each feature is developed on a dedicated branch and integrated through a pull request.
+
 ## Meeting 1 – Project Planning & Requirements
 
 **Date:** November 4, 2026
@@ -46,6 +52,7 @@
 - Project scope and initial requirements established.
 - Technology stack selected.
 - Initial task distribution agreed upon.
+- Project agreement reached on November 4, 2026, during the first meeting.
 
 ---
 
@@ -253,26 +260,25 @@ Activities included:
 - Application successfully deployed to Azure on December 20, 2026.
 - Hosted PostgreSQL database configured and populated with demonstration data.
 - Deployed website and database connectivity verified.
-- UML diagrams completed.
-- Project documentation completed.
-- Application testing and final verification completed.
+- Initial UML diagrams and project documentation prepared.
+- Core application testing and deployment verification completed. Final integration and documentation updates continued as described below.
 
 ---
 
-## Final Project Status
+## Project Progress After December 20
 
-**Status: Completed**
+**Period:** December 20–29, 2026
 
-The team successfully completed the Cinema Management System, including:
+Work recorded in the repository during this period included:
 
-- Project planning and requirements analysis.
-- Shared database and backend foundation.
-- Collaborative UI development.
-- Individual feature development and integration.
-- UML diagrams and technical documentation.
-- Application testing and verification.
-- GitHub Actions CI/CD pipeline.
-- Azure cloud infrastructure and application deployment.
-- Production PostgreSQL database configuration.
+- Resolving seat reservation expiry, checkout retry, seat-edit and session restoration issues.
+- Connecting waitlist acceptance to checkout and adding actionable booking and waitlist notifications.
+- Adding administrative payment review, hall duplication, screened-showtime cancellation with customer notifications, upcoming movies and trailer playback.
+- Implementing staff walk-in booking, cash and simulated card-terminal checkout and ticket printing.
+- Adding automated component and Playwright browser coverage, improving snack categories, refining checkout and waitlist controls, and testing one printed receipt per ticket.
+- Adding administrator controls for selecting and uploading a matching homepage movie banner, with a browser verification of the updated homepage.
+- Addressing the concurrent showtime scheduling failure and overlapping Azure deployments. Pull request #88 merged on December 29. The subsequent [main workflow](https://github.com/zeinaabbas999/cinema-management-system/actions/runs/52516467282) passed both testing and deployment.
 
-The final application was deployed to Azure, and the project deliverables were completed.
+### Final project status
+
+The application is deployed, and the core implementation and integrated tests are complete. The final UI refinements and documentation are being prepared for review. Remaining production checks include an end-to-end Paymob Test checkout, restoration and persistence verification of uploaded images, and deployment verification after the final merge. The team's existing GitHub backlog, pull requests and individual contributions record implementation ownership and progress.
