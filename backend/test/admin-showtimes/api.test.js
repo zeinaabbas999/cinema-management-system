@@ -280,6 +280,33 @@ test(
       assert.equal(response.status, 409);
     });
 
+    await t.test("simultaneous overlapping requests return one success and one clear conflict", async () => {
+      const movie = await createMovie();
+      const otherMovie = await createMovie();
+      const hall = await createHall();
+      const start = Date.now() + 96 * 60 * 60 * 1000;
+      const results = await Promise.all([movie, otherMovie].map((item, i) => adminRequest("/", {
+        method: "POST", body: JSON.stringify({ movieId: item.id, hallId: hall.id, startTime: new Date(start + i * 30 * 60 * 1000).toISOString(), basePrice: 100 }),
+      })));
+      const bodies = await Promise.all(results.map(response => response.json()));
+      for (const body of bodies) if (body.showtime) showtimeIds.push(body.showtime.id);
+      assert.deepEqual(results.map(response => response.status).sort(), [201, 409]);
+      assert.match(bodies.find(body => body.message).message, /hall|conflict/i);
+      assert.equal(await prisma.showtime.count({ where: { hallId: hall.id } }), 1);
+    });
+
+    await t.test("the same movie can screen simultaneously in different halls", async () => {
+      const movie = await createMovie();
+      const halls = [await createHall(), await createHall()];
+      const startTime = new Date(Date.now() + 120 * 60 * 60 * 1000).toISOString();
+      const responses = await Promise.all(halls.map(hall => adminRequest("/", {
+        method: "POST", body: JSON.stringify({ movieId: movie.id, hallId: hall.id, startTime, basePrice: 100 }),
+      })));
+      const data = await Promise.all(responses.map(response => response.json()));
+      for (const body of data) if (body.showtime) showtimeIds.push(body.showtime.id);
+      assert.deepEqual(responses.map(response => response.status), [201, 201]);
+    });
+
     await t.test("allows editing a showtime ticket price", async () => {
       const movie = await createMovie();
       const hall = await createHall();

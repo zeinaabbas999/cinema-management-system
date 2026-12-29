@@ -69,7 +69,7 @@ adminShowtimes.get("/", async (req, res) => {
 });
 
 // Validate and prepare showtime data.
-async function prepareShowtimeData(body, excludeId = null) {
+async function prepareShowtimeData(db, body, excludeId = null) {
   const { movieId, hallId, startTime, basePrice } = body;
 
   if (
@@ -101,8 +101,8 @@ async function prepareShowtimeData(body, excludeId = null) {
   }
 
   const [movie, hall] = await Promise.all([
-    prisma.movie.findUnique({ where: { id: movieId } }),
-    prisma.hall.findUnique({ where: { id: hallId } }),
+    db.movie.findUnique({ where: { id: movieId } }),
+    db.hall.findUnique({ where: { id: hallId } }),
   ]);
 
   if (!movie || movie.status === "ARCHIVED") {
@@ -121,7 +121,7 @@ async function prepareShowtimeData(body, excludeId = null) {
     parsedStart.getTime() + movie.durationMin * 60 * 1000,
   );
 
-  const conflict = await prisma.showtime.findFirst({
+  const conflict = await db.showtime.findFirst({
     where: {
       hallId,
       status: "SCHEDULED",
@@ -150,10 +150,39 @@ async function prepareShowtimeData(body, excludeId = null) {
   };
 }
 
+function scheduleConflict(error) {
+  return ["P2002", "P2004", "P2034"].includes(error.code) ||
+    error.cause?.originalCode === "23P01" || error.cause?.kind === "TransactionWriteConflict";
+}
+
+async function scheduleTransaction(operation) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await prisma.$transaction(operation, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (attempt >= 3 || (error.code !== "P2034" && error.cause?.kind !== "TransactionWriteConflict")) throw error;
+      await new Promise(resolve => setTimeout(resolve, 20 * (attempt + 1)));
+    }
+  }
+}
+
+const conflictMessage = "The hall already has a conflicting showtime or the schedule changed. Please reload and try again.";
+
 // Create a showtime.
 adminShowtimes.post("/", async (req, res) => {
   try {
-    const result = await prepareShowtimeData(req.body ?? {});
+    const result = await scheduleTransaction(async tx => {
+      const prepared = await prepareShowtimeData(tx, req.body ?? {});
+      if (prepared.error) return prepared;
+      const showtime = await tx.showtime.create({
+        data: prepared.data,
+        include: {
+          movie: { select: { id: true, title: true, durationMin: true } },
+          hall: { select: { id: true, name: true } },
+        },
+      });
+      return { showtime };
+    });
 
     if (result.error) {
       return res.status(result.status || 400).json({
@@ -161,21 +190,9 @@ adminShowtimes.post("/", async (req, res) => {
       });
     }
 
-    const showtime = await prisma.showtime.create({
-      data: result.data,
-      include: {
-        movie: { select: { id: true, title: true, durationMin: true } },
-        hall: { select: { id: true, name: true } },
-      },
-    });
-
-    return res.status(201).json({ showtime });
+    return res.status(201).json(result);
   } catch (error) {
-    if (error.code === "P2002") {
-      return res.status(409).json({
-        message: "A showtime already exists at that time in this hall.",
-      });
-    }
+    if (scheduleConflict(error)) return res.status(409).json({ message: conflictMessage });
 
     console.error("Showtime creation failed:", error.code ?? error.name);
     return res.status(500).json({ message: "Could not create showtime." });
@@ -186,86 +203,62 @@ adminShowtimes.post("/", async (req, res) => {
 adminShowtimes.patch("/:showtimeId", async (req, res) => {
   try {
     const showtimeId = req.params.showtimeId;
-    const existing = await prisma.showtime.findUnique({
-      where: { id: showtimeId },
-      include: {
-        _count: {
-          select: {
-            bookings: true,
-            allocations: true,
+    const result = await scheduleTransaction(async tx => {
+      const existing = await tx.showtime.findUnique({
+        where: { id: showtimeId },
+        include: {
+          _count: {
+            select: {
+              bookings: true,
+              allocations: true,
+              waitlist: { where: { status: { in: ["WAITING", "OFFERED"] } } },
+            },
           },
         },
-      },
+      });
+
+      if (!existing) return { error: "Showtime not found.", status: 404 };
+      if (existing.status !== "SCHEDULED") return { error: "Only scheduled showtimes can be edited.", status: 409 };
+
+      const body = req.body ?? {};
+      const allowedFields = ["movieId", "hallId", "startTime", "basePrice"];
+
+      if (Object.keys(body).length === 0 || Object.keys(body).some(field => !allowedFields.includes(field))) {
+        return { error: "Provide valid showtime fields to update.", status: 400 };
+      }
+
+      const updatedValues = {
+        movieId: body.movieId ?? existing.movieId,
+        hallId: body.hallId ?? existing.hallId,
+        startTime: body.startTime ?? existing.startTime.toISOString(),
+        basePrice: body.basePrice ?? Number(existing.basePrice),
+      };
+
+      const scheduleChanged = updatedValues.movieId !== existing.movieId ||
+        updatedValues.hallId !== existing.hallId ||
+        new Date(updatedValues.startTime).getTime() !== existing.startTime.getTime();
+
+      if (scheduleChanged && (existing._count.bookings > 0 || existing._count.allocations > 0 || existing._count.waitlist > 0)) {
+        return { error: "Cannot change the schedule because this showtime has bookings, seat allocations or active waitlist requests.", status: 409 };
+      }
+
+      const prepared = await prepareShowtimeData(tx, updatedValues, showtimeId);
+      if (prepared.error) return prepared;
+
+      const showtime = await tx.showtime.update({
+        where: { id: showtimeId },
+        data: prepared.data,
+        include: {
+          movie: { select: { id: true, title: true, durationMin: true } },
+          hall: { select: { id: true, name: true } },
+        },
+      });
+      return { showtime };
     });
-
-    if (!existing) {
-      return res.status(404).json({ message: "Showtime not found." });
-    }
-
-    if (existing.status !== "SCHEDULED") {
-      return res.status(409).json({
-        message: "Only scheduled showtimes can be edited.",
-      });
-    }
-
-    const body = req.body ?? {};
-    const allowedFields = ["movieId", "hallId", "startTime", "basePrice"];
-
-    if (
-      Object.keys(body).length === 0 ||
-      Object.keys(body).some((field) => !allowedFields.includes(field))
-    ) {
-      return res.status(400).json({
-        message: "Provide valid showtime fields to update.",
-      });
-    }
-
-    const updatedValues = {
-      movieId: body.movieId ?? existing.movieId,
-      hallId: body.hallId ?? existing.hallId,
-      startTime: body.startTime ?? existing.startTime.toISOString(),
-      basePrice: body.basePrice ?? Number(existing.basePrice),
-    };
-
-    const scheduleChanged =
-      updatedValues.movieId !== existing.movieId ||
-      updatedValues.hallId !== existing.hallId ||
-      new Date(updatedValues.startTime).getTime() !==
-        existing.startTime.getTime();
-
-    if (
-      scheduleChanged &&
-      (existing._count.bookings > 0 || existing._count.allocations > 0)
-    ) {
-      return res.status(409).json({
-        message: "Cannot change the schedule because this showtime has bookings or seat allocations.",
-      });
-    }
-
-    const result = await prepareShowtimeData(updatedValues, showtimeId);
-
-    if (result.error) {
-      return res.status(result.status || 400).json({
-        message: result.error,
-      });
-    }
-
-    const showtime = await prisma.showtime.update({
-      where: { id: showtimeId },
-      data: result.data,
-      include: {
-        movie: { select: { id: true, title: true, durationMin: true } },
-        hall: { select: { id: true, name: true } },
-      },
-    });
-
-    return res.json({ showtime });
+    if (result.error) return res.status(result.status || 400).json({ message: result.error });
+    return res.json(result);
   } catch (error) {
-    if (error.code === "P2002") {
-      return res.status(409).json({
-        message: "A showtime already exists at that time in this hall.",
-      });
-    }
+    if (scheduleConflict(error)) return res.status(409).json({ message: conflictMessage });
 
     console.error("Showtime update failed:", error.code ?? error.name);
     return res.status(500).json({ message: "Could not update showtime." });
