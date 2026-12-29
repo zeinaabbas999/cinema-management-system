@@ -1,19 +1,71 @@
 @media (min-width: 56rem) {
   .counter-ticket-actions { grid-area: back; align-self: start; }
 }
+.counter-ticket-print-details { display: none; }
+
+@page cinema-ticket {
+  size: 80mm 170mm;
+  margin: 4mm;
+}
+
 @media print {
+  html:has(.counter-ticket-confirmation) { page: cinema-ticket; background: white; color-scheme: light; }
   body:has(.counter-ticket-confirmation) { background: white; color: black; }
+  body:has(.counter-ticket-confirmation) #root,
+  .customer-layout:has(.counter-ticket-confirmation),
+  .customer-layout:has(.counter-ticket-confirmation) > main { min-height: 0; height: auto; }
   body:has(.counter-ticket-confirmation) .customer-header,
   body:has(.counter-ticket-confirmation) .cinema-footer,
   body:has(.counter-ticket-confirmation) .skip-link,
   body:has(.counter-ticket-confirmation) .site-notice,
-  .counter-ticket-confirmation button, .counter-ticket-actions { display: none !important; }
+  .counter-ticket-confirmation button,
+  .counter-ticket-actions,
+  .counter-ticket-confirmation > h1,
+  .counter-ticket-confirmation .booking-confirmation-summary,
+  .counter-ticket-confirmation .booking-confirmation-tickets > h2 { display: none !important; }
   .customer-layout:has(.counter-ticket-confirmation),
   .customer-layout .checkout-page:has(.counter-ticket-confirmation),
   .customer-layout .counter-ticket-confirmation { display: block; width: 100%; max-width: none; margin: 0; padding: 0; color: black; background: white; }
   .customer-layout .counter-ticket-confirmation :is(.customer-details, .ticket-card) { color: black; background: white; border-color: #777; }
   .customer-layout .counter-ticket-confirmation :is(dt, dd, h1, h2, h3, p, span, code) { color: black; }
-  .customer-layout .counter-ticket-confirmation .ticket-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
-  .counter-ticket-confirmation .ticket-card { break-inside: avoid; }
-  .counter-ticket-confirmation .ticket-card img { width: 120px; height: 120px; }
+  .customer-layout .counter-ticket-confirmation :is(.booking-confirmation-tickets, .ticket-grid) {
+    display: block;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  .customer-layout .counter-ticket-confirmation .ticket-card {
+    box-sizing: border-box;
+    width: 72mm;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 2mm;
+    border: 0;
+    border-radius: 0;
+    font-size: 10pt;
+    line-height: 1.3;
+    text-align: center;
+    break-inside: avoid;
+    break-after: page;
+  }
+  .customer-layout .counter-ticket-confirmation .ticket-card:last-child { break-after: auto; }
+  .counter-ticket-print-details { display: block; }
+  .counter-ticket-print-brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2mm;
+    margin-bottom: 2mm;
+    font-size: 11pt;
+  }
+  .customer-layout .counter-ticket-confirmation .counter-ticket-print-brand img { width: 10mm; height: 10mm; margin: 0; object-fit: contain; }
+  .customer-layout .counter-ticket-confirmation .counter-ticket-print-details h2 { font-size: 13pt; margin: 0 0 2mm; overflow-wrap: anywhere; }
+  .counter-ticket-print-details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1mm 2mm; text-align: left; margin: 0 0 3mm; }
+  .counter-ticket-print-details dt { font-weight: 600; }
+  .counter-ticket-print-details dd { margin: 0; overflow-wrap: anywhere; }
+  .customer-layout .counter-ticket-confirmation .ticket-card h3 { font-size: 16pt; margin: 3mm 0; }
+  .customer-layout .counter-ticket-confirmation .ticket-card .ticket-qr { display: block; width: 42mm; height: 42mm; margin: 0 auto 2mm; }
+  .customer-layout .counter-ticket-confirmation .ticket-card p { margin: 0; padding: 2mm 0 0; border-top: 1px dashed #777; overflow-wrap: anywhere; }
+  .counter-ticket-confirmation .ticket-card code { font-size: 8pt; overflow-wrap: anywhere; white-space: normal; }
 }

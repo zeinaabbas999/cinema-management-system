@@ -71,10 +71,23 @@ test("staff can create a walk-in cash booking and view printable QR tickets", as
   await page.getByRole("radio").check();
   await page.getByRole("button", { name: "Book tickets" }).click();
   await page.getByRole("button", { name: "Seat A1, available" }).click();
+  await page.getByRole("button", { name: "Seat A2, available" }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Confirm cash payment" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Confirm cash", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Booking Confirmation" })).toBeVisible();
   await expect(page.getByRole("img", { name: "Ticket QR code for seat A1" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Ticket QR code for seat A2" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Print tickets" })).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  const printCards = page.locator(".counter-ticket-confirmation .ticket-card");
+  await expect(printCards).toHaveCount(2);
+  for (const card of await printCards.all()) {
+    await expect(card.getByRole("heading", { name: movieTitle })).toBeVisible();
+    await expect(card.getByText("Booking reference")).toBeVisible();
+    await expect(card.getByRole("img", { name: /Ticket QR code/ })).toBeVisible();
+  }
+  const pdf = await page.pdf({ preferCSSPageSize: true });
+  const pages = pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? [];
+  expect(pages).toHaveLength(2);
 });
