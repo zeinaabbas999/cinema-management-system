@@ -44,7 +44,7 @@ dashboard.get("/", async (_req, res) => {
         _sum: { amount: true },
       });
       const screenings = await tx.showtime.findMany({
-        where: { startTime: { gte: start, lt: end }, status: { in: ["SCHEDULED", "COMPLETED"] } },
+        where: { startTime: { gte: start, lt: end } },
         orderBy: [{ startTime: "asc" }, { id: "asc" }],
         select: {
           id: true, startTime: true, status: true,
@@ -54,6 +54,7 @@ dashboard.get("/", async (_req, res) => {
         },
       });
       const recent = await tx.booking.findMany({
+        where: { OR: [{ status: { in: ["CONFIRMED", "CANCELLED"] } }, { status: "PENDING", holdExpiresAt: { gt: new Date() } }] },
         orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 10,
         select: {
           id: true, status: true, totalAmount: true, createdAt: true,
@@ -67,6 +68,7 @@ dashboard.get("/", async (_req, res) => {
     const halls = new Map();
     let booked = 0, capacity = 0;
     const showtimes = data.screenings.map(s => {
+      if (s.status === "CANCELLED") return { id: s.id, movie: s.movie.title, hall: s.hall.name, startTime: s.startTime, status: s.status, booked: 0, capacity: 0, occupancy: 0 };
       const active = new Set(s.hall.seats.map(x => x.id));
       const confirmed = new Set(s.allocations.map(x => x.seatId));
       // Preserve confirmed historical seats even if their layout was later deactivated.

@@ -148,6 +148,22 @@ export default function ShowtimeScheduling({ token }) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  async function cancelShowtime(showtime) {
+    const reason = window.prompt("Reason for cancelling this showtime (customers will see this message):");
+    if (!reason?.trim()) return;
+    const count = showtime._count?.bookings ?? 0;
+    const waitlist = showtime._count?.waitlist ?? 0;
+    if (!window.confirm(`Cancel ${showtime.movie.title}? This will affect up to ${count} booking(s) and ${waitlist} waitlist request(s). Seats will be released and customers notified. Successful Paymob Test payments must be reviewed for refund.`)) return;
+    setSaving(true); setError(""); setMessage("");
+    try {
+      const data = await apiRequest(`${API_URL}/${showtime.id}/cancel`, { method: "POST", body: JSON.stringify({ reason: reason.trim(), confirmed: true }) });
+      if (editingId === showtime.id) resetForm();
+      await loadData();
+      setMessage(data.message);
+    } catch (error) { setError(error.message); }
+    finally { setSaving(false); }
+  }
+
   if (loading) {
     return <p>Loading showtimes...</p>;
   }
@@ -271,13 +287,17 @@ export default function ShowtimeScheduling({ token }) {
                   <td className="table-amount">{Number(showtime.basePrice).toFixed(2)}</td>
                   <td><StatusBadge status={showtime.status} /></td>
                   <td>
-                    {showtime.status === "SCHEDULED" && (
+                    {showtime.status === "SCHEDULED" && new Date(showtime.endTime) > new Date() && (
+                      <div className="admin-actions">
                       <button
                         type="button"
+                        disabled={saving}
                         onClick={() => handleEdit(showtime)}
                       >
                         Edit
                       </button>
+                      <button type="button" className="admin-danger" disabled={saving} onClick={() => cancelShowtime(showtime)}>Deactivate</button>
+                      </div>
                     )}
                   </td>
                 </tr>

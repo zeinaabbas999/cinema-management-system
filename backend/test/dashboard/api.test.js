@@ -65,4 +65,13 @@ test("admin dashboard reporting", { skip: !url && "Set TEST_DATABASE_URL to a se
     assert.equal(second.showtimes.find(x=>x.id===ids.showtime).occupancy,50);
     assert.ok(Number(second.metrics.revenue)<Number(first.metrics.revenue)+12345);
   });
+  await t.test("hides expired reservations and retains cancelled screenings without counting their occupancy", async () => {
+    await prisma.booking.update({ where: { id: ids.pending }, data: { status: "EXPIRED" } });
+    await prisma.showtime.update({ where: { id: ids.showtime }, data: { status: "CANCELLED" } });
+    const data = await (await request(ids.admin)).json();
+    assert.ok(data.recentBookings.every(booking => booking.status !== "EXPIRED"));
+    assert.equal(data.showtimes.find(showtime => showtime.id === ids.showtime).status, "CANCELLED");
+    assert.equal(data.showtimes.find(showtime => showtime.id === ids.showtime).capacity, 0);
+    assert.ok(!data.halls.some(hall => hall.id === ids.hall));
+  });
 });

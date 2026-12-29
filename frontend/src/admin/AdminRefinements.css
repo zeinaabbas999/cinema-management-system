@@ -1,0 +1,14 @@
+.admin-dashboard-grid .admin-panel-heading {
+  margin-bottom: .75rem;
+  gap: .75rem;
+}
+.admin-dashboard-grid .admin-panel-heading button { flex-shrink: 0; }
+.admin-content .booking-filters .admin-actions { align-self: end; }
+.admin-content form.booking-filters { grid-template-columns: minmax(12rem, 2fr) repeat(3, minmax(8rem, 1fr)); }
+.admin-content .booking-filters > .admin-actions { grid-column: 1 / -1; }
+@media (max-width: 70rem) {
+  .admin-content form.booking-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 36rem) {
+  .admin-content form.booking-filters { grid-template-columns: minmax(0, 1fr); }
+}
