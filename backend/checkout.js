@@ -5,6 +5,7 @@ const prisma = require("./db");
 const { requireAuth } = require("./auth");
 const { expireBookingHolds } = require("./bookingHolds");
 const { createTestCheckout, hasTestCheckout, minimumCheckoutSeconds, verifyTransaction, webhookConfig } = require("./paymob");
+const { counterPaymentKind, counterPaymentData, isWalkInBooking } = require("./counterPayment");
 const checkout = Router({ mergeParams: true });
 checkout.use(requireAuth);
 const paymentGraceMs = 2 * 60 * 1000;
@@ -29,7 +30,8 @@ function view(b) {
     movie: b.showtime.movie.title, hall: b.showtime.hall.name, startTime: b.showtime.startTime,
     seats: b.bookingSeats.map(s => s.seat.rowLabel + s.seat.seatNumber),
     ticketSubtotal: subtotal(b).toFixed(2), snackSubtotal: snackTotal.toFixed(2),
-    total: subtotal(b).plus(snackTotal).toFixed(2), snacks, tickets, paymentStatus };
+    total: subtotal(b).plus(snackTotal).toFixed(2), snacks, tickets, paymentStatus,
+    paymentMethod: b.payments.filter(p => p.status === "SUCCESS").map(counterPaymentKind).find(Boolean) ?? null };
 }
 class Problem extends Error { constructor(status, message) { super(message); this.status = status; } }
 function fail(res, e) {
@@ -43,7 +45,8 @@ checkout.get("/", async (req, res) => {
     await prisma.$transaction(tx => expireBookingHolds(tx, { id: req.params.bookingId, userId: req.user.id }));
     const b = await read(prisma, req.params.bookingId, req.user.id);
     if (!b) throw new Problem(404, "Booking not found.");
-    return res.json({ booking: view(b), paymobTestAvailable: hasTestCheckout() && Boolean(webhookConfig()) });
+    const walkIn = Boolean(await isWalkInBooking(prisma, b.id));
+    return res.json({ booking: view(b), paymobTestAvailable: req.user.role === "CUSTOMER" && !walkIn && hasTestCheckout() && Boolean(webhookConfig()), staffCounterAvailable: req.user.role === "STAFF" && walkIn });
   } catch (e) { return fail(res, e); }
 });
 async function checkoutTransaction(operation) {
@@ -95,6 +98,7 @@ checkout.post("/paymob-test", async (req, res) => {
   try {
     const booking = await read(prisma, req.params.bookingId, req.user.id);
     if (!booking) throw new Problem(404, "Booking not found.");
+    if (await isWalkInBooking(prisma, booking.id)) throw new Problem(403, "Walk-in bookings use staff counter checkout.");
     ensureNoActivePayment(booking);
     const { now, total } = validateHoldAndPrice(booking);
     const deadline = Math.min(booking.holdExpiresAt.getTime(), booking.showtime.startTime.getTime());
@@ -160,7 +164,7 @@ checkout.post("/paymob-test", async (req, res) => {
   }
 });
 
-async function confirmSeatsAndIssueTickets(tx, b, { ids, total, snackTotal }) {
+async function confirmSeatsAndIssueTickets(tx, b, { ids, total, snackTotal }, { notifyCustomer = true } = {}) {
   const changed = await tx.booking.updateMany({ where: { id: b.id, status: "PENDING", holdExpiresAt: { gt: new Date() } },
     data: { status: "CONFIRMED", totalAmount: total, holdExpiresAt: null } });
   if (changed.count !== 1) throw new Problem(409, "Booking hold changed.");
@@ -174,13 +178,35 @@ async function confirmSeatsAndIssueTickets(tx, b, { ids, total, snackTotal }) {
   }
   if (b.snackOrder) await tx.snackOrder.update({ where: { bookingId: b.id }, data: { status: "CONFIRMED", totalAmount: snackTotal } });
   await tx.ticket.createMany({ data: b.bookingSeats.map(s => ({ bookingSeatId: s.id, ticketCode: randomUUID() })) });
-  await tx.notification.create({ data: {
+  if (notifyCustomer) await tx.notification.create({ data: {
     userId: b.userId,
     type: "BOOKING_CONFIRMED",
     title: "Booking confirmed",
     message: `Your booking (${b.id}) for ${b.showtime.movie.title} is confirmed. Seats: ${b.bookingSeats.map(({ seat }) => seat.rowLabel + seat.seatNumber).join(", ")}. Your e-tickets are available in My Bookings.`,
   } });
 }
+
+checkout.post("/counter-payment", async (req, res) => {
+  if (req.user.role !== "STAFF") return res.status(403).json({ message: "Staff access required." });
+  const { method, outcome, confirmed, expectedTotal } = req.body ?? {};
+  if (confirmed !== true || !["CASH", "CARD"].includes(method) || !["SUCCESS", "FAILED"].includes(outcome) || (method === "CASH" && outcome !== "SUCCESS") || typeof expectedTotal !== "string" || !/^\d+\.\d{2}$/.test(expectedTotal)) return res.status(400).json({ message: "Confirm a valid counter payment and total." });
+  try {
+    const result = await checkoutTransaction(async tx => {
+      const booking = await read(tx, req.params.bookingId, req.user.id);
+      if (!booking) throw new Problem(404, "Booking not found.");
+      if (!await isWalkInBooking(tx, booking.id)) throw new Problem(403, "Only staff walk-in bookings can use counter checkout.");
+      if (booking.status === "CONFIRMED" && booking.payments.some(payment => payment.status === "SUCCESS" && counterPaymentKind(payment))) return { booking: view(booking) };
+      ensureNoActivePayment(booking);
+      const quote = validateHoldAndPrice(booking);
+      if (quote.total.toFixed(2) !== expectedTotal) throw new Problem(409, "The booking total changed. Reload checkout before recording payment.");
+      if (outcome === "SUCCESS") await confirmSeatsAndIssueTickets(tx, booking, quote, { notifyCustomer: false });
+      const payment = await tx.payment.create({ data: { bookingId: booking.id, amount: quote.total, ...counterPaymentData(method), status: outcome, ...(outcome === "SUCCESS" ? { paidAt: quote.now } : {}) } });
+      await tx.auditLog.create({ data: { actorId: req.user.id, action: "STAFF_COUNTER_PAYMENT", entityType: "Booking", entityId: booking.id, details: { paymentId: payment.id, amount: quote.total.toFixed(2), method, outcome, simulated: true } } });
+      return { booking: view(await read(tx, booking.id, req.user.id)), ...(outcome === "FAILED" ? { message: "Card payment was declined. Try again or choose cash." } : {}) };
+    });
+    return res.status(result.message ? 402 : 200).json(result);
+  } catch (error) { return fail(res, error); }
+});
 
 checkout.post("/confirm", async (req, res) => {
   if (process.env.NODE_ENV !== "test") return res.status(404).json({ message: "Checkout action unavailable." });

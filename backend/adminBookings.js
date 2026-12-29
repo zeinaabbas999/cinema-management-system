@@ -3,6 +3,7 @@ const prisma = require("./db");
 const { requireAuth } = require("./auth");
 const { validateHoldAndPrice, confirmSeatsAndIssueTickets } = require("./checkout");
 const { matchWaitlistForShowtime } = require("./waitlistMatching");
+const { counterPaymentKind } = require("./counterPayment");
 const adminBookings = Router();
 
 adminBookings.use(requireAuth, (req, res, next) => {
@@ -12,12 +13,12 @@ adminBookings.use(requireAuth, (req, res, next) => {
 const statuses = ["PENDING", "CONFIRMED", "CANCELLED", "EXPIRED"];
 const fields = {
   id: true, status: true, totalAmount: true, createdAt: true, holdExpiresAt: true, cancelledAt: true,
-  user: { select: { name: true, email: true } },
+  userId: true, user: { select: { name: true, email: true, role: true } },
   showtime: { select: { id: true, startTime: true, endTime: true, status: true, movie: { select: { title: true } }, hall: { select: { name: true } } } },
   bookingSeats: { select: { priceAtBooking: true, seat: { select: { rowLabel: true, seatNumber: true } } } },
   snackOrder: { select: { totalAmount: true } },
   payments: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, amount: true, method: true, paidAt: true,
-    paymobOrderId: true, paymobTransactionId: true } },
+    paymobOrderId: true, paymobTransactionId: true, transactionRef: true } },
 };
 const dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" });
 function localDate(d) {
@@ -38,16 +39,17 @@ function validDate(s) {
   const date = new Date(s + "T00:00:00Z");
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === s;
 }
-function serialize({ snackOrder, ...b }) {
+function serialize({ snackOrder, userId, ...b }, viewer) {
   const totalAmount = b.status === "PENDING" && b.bookingSeats.length
     ? b.bookingSeats.reduce((total, seat) => total.plus(seat.priceAtBooking), b.totalAmount.mul(0)).plus(snackOrder?.totalAmount ?? 0)
     : b.totalAmount;
   const successful = b.payments.filter(payment => payment.status === "SUCCESS");
   const paymentRequiresReview = successful.some(payment => payment.method === "PAYMOB_CARD") &&
     (b.status !== "CONFIRMED" || successful.length > 1);
-  return { ...b, totalAmount: totalAmount.toFixed(2), paymentRequiresReview,
+  const walkIn = b.user.role === "STAFF" || b.payments.some(counterPaymentKind);
+  return { ...b, totalAmount: totalAmount.toFixed(2), paymentRequiresReview, walkIn, canOpenCheckout: walkIn && viewer.role === "STAFF" && viewer.id === userId,
     bookingSeats: b.bookingSeats.map(s => ({ ...s, priceAtBooking: s.priceAtBooking.toFixed(2) })),
-    payments: b.payments.map(p => ({ ...p, amount: p.amount.toFixed(2) })) };
+    payments: b.payments.map(({ transactionRef, ...p }) => ({ ...p, method: counterPaymentKind({ ...p, transactionRef }) ?? p.method, amount: p.amount.toFixed(2) })) };
 }
 function fail(res, error) {
   console.error("Admin bookings lookup failed:", error.code ?? error.name);
@@ -93,14 +95,14 @@ adminBookings.get("/", async (req, res) => {
       prisma.booking.count({ where }),
       prisma.booking.findMany({ where, select: fields, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: (pageNumber - 1) * pageSize, take: pageSize }),
     ], { isolationLevel: "RepeatableRead" });
-    return res.json({ bookings: bookings.map(serialize), total, page: pageNumber, pageSize, screening });
+    return res.json({ bookings: bookings.map(booking => serialize(booking, req.user)), total, page: pageNumber, pageSize, screening });
   } catch (error) { return fail(res, error); }
 });
 adminBookings.get("/:bookingId", async (req, res) => {
   try {
     const booking = await prisma.booking.findUnique({ where: { id: req.params.bookingId }, select: fields });
     if (!booking) return res.status(404).json({ message: "Booking not found." });
-    return res.json({ booking: serialize(booking) });
+    return res.json({ booking: serialize(booking, req.user) });
   } catch (error) { return fail(res, error); }
 });
 

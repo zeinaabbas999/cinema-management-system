@@ -35,7 +35,7 @@ const previewData = {
   ),
 };
 
-export default function SeatSelection({ showtimeId, token, onBack, onBookingCreated, preview = false }) {
+export default function SeatSelection({ showtimeId, token, role, onBack, onBookingCreated, preview = false }) {
   const bookingId = new URLSearchParams(window.location.search).get("booking");
   return (
     <SeatSelectionContent
@@ -44,13 +44,14 @@ export default function SeatSelection({ showtimeId, token, onBack, onBookingCrea
       bookingId={bookingId}
       onBack={onBack}
       token={token}
+      role={role}
       onBookingCreated={onBookingCreated}
       preview={preview}
     />
   );
 }
 
-function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingCreated, preview }) {
+function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBookingCreated, preview }) {
   const showDialog = useDialog();
   const [result, setResult] = useState(null);
   const [selectedSeats, setSelectedSeats] = useState([]);
@@ -247,7 +248,7 @@ function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingC
                   {!seats.some((seat) => seat.available) && <p>No seats are currently available.</p>}
                 </>
               )}
-              {!preview && token && showtimeId && seats.length > 0 && !seats.some(seat => seat.available) && (
+              {!preview && token && role !== "STAFF" && showtimeId && seats.length > 0 && !seats.some(seat => seat.available) && (
                 <WaitlistPanel showtimeId={showtimeId} showtimeLabel={data.showtime.movieTitle}
                   token={token} availableSeatsCount={0}
                   onUpdated={result => { if (result.bookingId) onBookingCreated?.({ id: result.bookingId }); }} />

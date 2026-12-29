@@ -58,7 +58,7 @@ dashboard.get("/", async (_req, res) => {
         orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 10,
         select: {
           id: true, status: true, totalAmount: true, createdAt: true,
-          user: { select: { name: true } },
+          user: { select: { name: true, role: true } },
           showtime: { select: { startTime: true, movie: { select: { title: true } } } },
           bookingSeats: { select: { seat: { select: { rowLabel: true, seatNumber: true } } } },
         },
@@ -85,7 +85,7 @@ dashboard.get("/", async (_req, res) => {
       metrics: { totalBookings: data.totalBookings, audience: booked, revenue: data.revenue._sum.amount?.toFixed(2) ?? "0.00",
         booked, capacity, occupancy: rate(booked, capacity) },
       showtimes, halls: [...halls.values()].map(h => ({ ...h, occupancy: rate(h.booked, h.capacity) })),
-      recentBookings: data.recent.map(b => ({ id: b.id, customer: b.user.name, movie: b.showtime.movie.title,
+      recentBookings: data.recent.map(b => ({ id: b.id, customer: b.user.role === "STAFF" ? "Walk-in" : b.user.name, movie: b.showtime.movie.title,
         startTime: b.showtime.startTime, status: b.status, total: b.totalAmount.toFixed(2), createdAt: b.createdAt,
         seats: b.bookingSeats.map(({ seat }) => seat.rowLabel + seat.seatNumber).join(", ") })),
     });

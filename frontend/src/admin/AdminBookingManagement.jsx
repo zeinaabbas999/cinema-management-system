@@ -14,10 +14,10 @@ async function request(path, token, options = {}) {
   if (!r.ok) throw new Error(data.message || "Could not complete request.");
   return data;
 }
-export default function AdminBookingManagement({ token, role, showtimeId = "", onNavigate }) {
-  return <BookingManagement key={token ?? ""} token={token} role={role} showtimeId={showtimeId} onNavigate={onNavigate} />;
+export default function AdminBookingManagement({ token, role, showtimeId = "", onNavigate, onStartBooking, onOpenCheckout }) {
+  return <BookingManagement key={token ?? ""} token={token} role={role} showtimeId={showtimeId} onNavigate={onNavigate} onStartBooking={onStartBooking} onOpenCheckout={onOpenCheckout} />;
 }
-function BookingManagement({ token, role, showtimeId, onNavigate }) {
+function BookingManagement({ token, role, showtimeId, onNavigate, onStartBooking, onOpenCheckout }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [date, setDate] = useState("");
@@ -40,7 +40,7 @@ function BookingManagement({ token, role, showtimeId, onNavigate }) {
   function apply(e) { e.preventDefault(); setSelectedId(null); setQuery({ search, status, date, payment, page: 1 }); }
   function changePage(n) { setSelectedId(null); setQuery(q => ({ ...q, page: n })); }
   return <section>
-    <header className="admin-page-heading"><h1>Booking Management</h1></header>
+    <header className="admin-page-heading"><h1>Booking Management</h1>{role === "STAFF" && <button type="button" className="admin-primary" onClick={onStartBooking}>Create walk-in booking</button>}</header>
     {showtimeId && <div className="admin-panel-heading">
       <p>{page?.screening ? `${page.screening.movie.title} · ${page.screening.hall.name} · ${dateTime.format(new Date(page.screening.startTime))} (Cairo time)` : "Selected screening"}</p>
       <button type="button" onClick={() => onNavigate?.("bookings")}>View all bookings</button>
@@ -62,7 +62,7 @@ function BookingManagement({ token, role, showtimeId, onNavigate }) {
       {!page.bookings.length ? <p>No matching bookings.</p> : <TableRegion label="Bookings"><table><thead><tr>
         {["Booking ID", "Customer", "Movie", "Showtime", "Seats", "Total", "Status", "Payment", "Actions"].map(x => <th scope="col" key={x}>{x}</th>)}
       </tr></thead><tbody>{page.bookings.map(b => <tr key={b.id}>
-        <td><span className="table-reference" title={b.id}>{b.id}</span></td><td>{b.user.name}</td><td>{b.showtime.movie.title}</td><td>{dateTime.format(new Date(b.showtime.startTime))}</td><td>{seats(b)}</td><td className="table-amount">{money.format(Number(b.totalAmount))}</td><td><StatusBadge status={b.status} /></td><td>{b.paymentRequiresReview ? <strong>Review required</strong> : b.payments.map(p => p.status).join(", ") || "No payment"}</td><td><button type="button" onClick={() => setSelectedId(b.id)}>View details</button></td>
+        <td><span className="table-reference" title={b.id}>{b.id}</span></td><td>{b.walkIn ? "Walk-in" : b.user.name}</td><td>{b.showtime.movie.title}</td><td>{dateTime.format(new Date(b.showtime.startTime))}</td><td>{seats(b)}</td><td className="table-amount">{money.format(Number(b.totalAmount))}</td><td><StatusBadge status={b.status} /></td><td>{b.paymentRequiresReview ? <strong>Review required</strong> : b.payments.map(p => ["CASH", "CARD"].includes(p.method) ? `${p.method === "CASH" ? "Cash" : "Card"} · ${p.status}` : p.status).join(", ") || "No payment"}</td><td><button type="button" onClick={() => setSelectedId(b.id)}>View details</button></td>
       </tr>)}</tbody></table></TableRegion>}
       <nav className="admin-pagination" aria-label="Booking pages">
         <button type="button" disabled={query.page <= 1} onClick={() => changePage(query.page - 1)}>Previous</button>
@@ -70,10 +70,10 @@ function BookingManagement({ token, role, showtimeId, onNavigate }) {
         <button type="button" disabled={query.page * page.pageSize >= page.total} onClick={() => changePage(query.page + 1)}>Next</button>
       </nav>
     </>}
-    {selectedId && <BookingDetails key={selectedId} bookingId={selectedId} token={token} role={role} onClose={() => setSelectedId(null)} onChanged={() => setReload(n => n + 1)} />}
+    {selectedId && <BookingDetails key={selectedId} bookingId={selectedId} token={token} role={role} onOpenCheckout={onOpenCheckout} onClose={() => setSelectedId(null)} onChanged={() => setReload(n => n + 1)} />}
   </section>;
 }
-function BookingDetails({ bookingId, token, role, onClose, onChanged }) {
+function BookingDetails({ bookingId, token, role, onOpenCheckout, onClose, onChanged }) {
   const showDialog = useDialog();
   const [booking, setBooking] = useState(null);
   const [now, setNow] = useState(() => Date.now());
@@ -127,7 +127,7 @@ function BookingDetails({ bookingId, token, role, onClose, onChanged }) {
     </div>
     {!booking && !error && <p role="status">Loading booking…</p>}
     {booking && <>
-      <dl className="admin-details"><dt>Reference</dt><dd>{booking.id}</dd><dt>Customer</dt><dd>{booking.user.name} ({booking.user.email})</dd><dt>Movie and hall</dt><dd>{booking.showtime.movie.title} · {booking.showtime.hall.name}</dd><dt>Showtime</dt><dd>{dateTime.format(new Date(booking.showtime.startTime))}</dd><dt>Seats</dt><dd>{seats(booking)}</dd><dt>Total</dt><dd>{money.format(Number(booking.totalAmount))}</dd><dt>Status</dt><dd><StatusBadge status={booking.status} /></dd></dl>
+      <dl className="admin-details"><dt>Reference</dt><dd>{booking.id}</dd><dt>{booking.walkIn ? "Recorded by" : "Customer"}</dt><dd>{booking.user.name} {booking.walkIn ? "(Walk-in booking)" : `(${booking.user.email})`}</dd><dt>Movie and hall</dt><dd>{booking.showtime.movie.title} · {booking.showtime.hall.name}</dd><dt>Showtime</dt><dd>{dateTime.format(new Date(booking.showtime.startTime))}</dd><dt>Seats</dt><dd>{seats(booking)}</dd><dt>Total</dt><dd>{money.format(Number(booking.totalAmount))}</dd><dt>Status</dt><dd><StatusBadge status={booking.status} /></dd></dl>
       <h3>Payments</h3>
       {booking.paymentRequiresReview && <p role="alert">{booking.status === "CONFIRMED" ? "More than one successful payment was recorded for this booking." : "Paymob reported a successful payment, but this booking was not confirmed."} Review the payment in Paymob Test before taking further action.</p>}
       {role === "ADMIN" && booking.paymentRequiresReview && ["PENDING", "EXPIRED"].includes(booking.status) && <div className="admin-actions">
@@ -135,11 +135,12 @@ function BookingDetails({ bookingId, token, role, onClose, onChanged }) {
         <button type="button" className="admin-danger" disabled={busy} onClick={() => review("DENY")}>Deny booking</button>
       </div>}
       {!booking.payments.length ? <p>No payments recorded.</p> : <ul>{booking.payments.map(p => <li key={p.id}>
-        {p.status} · {p.method} · {money.format(Number(p.amount))}
+        {p.status} · {p.method === "CASH" ? "Cash" : p.method === "CARD" ? "Card" : p.method} · {money.format(Number(p.amount))}
         {p.paymobOrderId && <><br />Paymob order: {p.paymobOrderId}</>}
         {p.paymobTransactionId && <><br />Paymob transaction: {p.paymobTransactionId}</>}
         {role === "ADMIN" && booking.paymentRequiresReview && ["CONFIRMED", "CANCELLED"].includes(booking.status) && p.method === "PAYMOB_CARD" && p.status === "SUCCESS" && p.paymobTransactionId && <div><button type="button" disabled={busy} onClick={() => review("RECORD_REFUND", p.id)}>Record verified refund</button></div>}
       </li>)}</ul>}
+      {booking.canOpenCheckout && ["PENDING", "CONFIRMED"].includes(booking.status) && <div className="admin-actions"><button type="button" disabled={busy} onClick={() => onOpenCheckout?.(booking.id)}>{booking.status === "CONFIRMED" ? "View / print tickets" : "Continue checkout"}</button></div>}
       {canCancel && <button type="button" disabled={busy} onClick={cancel}>Cancel booking</button>}
       {!canCancel && <p>Cancellation is unavailable for this booking under the current rules.</p>}
     </>}

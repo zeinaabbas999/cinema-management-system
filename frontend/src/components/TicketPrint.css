@@ -1,0 +1,19 @@
+@media (min-width: 56rem) {
+  .counter-ticket-actions { grid-area: back; align-self: start; }
+}
+@media print {
+  body:has(.counter-ticket-confirmation) { background: white; color: black; }
+  body:has(.counter-ticket-confirmation) .customer-header,
+  body:has(.counter-ticket-confirmation) .cinema-footer,
+  body:has(.counter-ticket-confirmation) .skip-link,
+  body:has(.counter-ticket-confirmation) .site-notice,
+  .counter-ticket-confirmation button, .counter-ticket-actions { display: none !important; }
+  .customer-layout:has(.counter-ticket-confirmation),
+  .customer-layout .checkout-page:has(.counter-ticket-confirmation),
+  .customer-layout .counter-ticket-confirmation { display: block; width: 100%; max-width: none; margin: 0; padding: 0; color: black; background: white; }
+  .customer-layout .counter-ticket-confirmation :is(.customer-details, .ticket-card) { color: black; background: white; border-color: #777; }
+  .customer-layout .counter-ticket-confirmation :is(dt, dd, h1, h2, h3, p, span, code) { color: black; }
+  .customer-layout .counter-ticket-confirmation .ticket-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .counter-ticket-confirmation .ticket-card { break-inside: avoid; }
+  .counter-ticket-confirmation .ticket-card img { width: 120px; height: 120px; }
+}

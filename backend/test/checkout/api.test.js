@@ -16,14 +16,15 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
   const prisma = require("../../db");
   const jwt = require("jsonwebtoken");
   const app = require("../../server");
-  const ids = Object.fromEntries(["buyer","other","movie","hall","showtime","snack","seat1","seat2","seat3","seat4","seat5","seat6","seat7","seat8"].map(k => [k,randomUUID()]));
+  const ids = Object.fromEntries(["buyer","other","staff","otherStaff","movie","hall","showtime","snack","seat1","seat2","seat3","seat4","seat5","seat6","seat7","seat8","seat9","seat10","seat11"].map(k => [k,randomUUID()]));
+  const users = [ids.buyer, ids.other, ids.staff, ids.otherStaff];
   const server = app.listen(0,"127.0.0.1");
   t.after(async () => {
     try {
       await new Promise((resolve,reject) => { server.close(e => e ? reject(e) : resolve()); server.closeAllConnections(); });
       const booking = { showtimeId: ids.showtime };
       await prisma.$transaction([
-        prisma.auditLog.deleteMany({where:{actorId:{in:[ids.buyer,ids.other]}}}),
+        prisma.auditLog.deleteMany({where:{actorId:{in:users}}}),
         prisma.ticket.deleteMany({where:{bookingSeat:{booking}}}),
         prisma.payment.deleteMany({where:{booking}}),
         prisma.snackOrder.deleteMany({where:{booking}}),
@@ -35,8 +36,8 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
         prisma.movie.deleteMany({where:{id:ids.movie}}),
         prisma.hall.deleteMany({where:{id:ids.hall}}),
         prisma.snack.deleteMany({where:{id:ids.snack}}),
-        prisma.notification.deleteMany({where:{userId:{in:[ids.buyer,ids.other]}}}),
-        prisma.user.deleteMany({where:{id:{in:[ids.buyer,ids.other]}}}),
+        prisma.notification.deleteMany({where:{userId:{in:users}}}),
+        prisma.user.deleteMany({where:{id:{in:users}}}),
       ]);
     } finally { await prisma.$disconnect(); }
   });
@@ -49,10 +50,10 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
       body:body === undefined ? undefined : JSON.stringify(body)});
     return {status:r.status,data:await r.json()};
   }
-  await prisma.user.createMany({data:[ids.buyer,ids.other].map(id=>({id,name:"Checkout test",email:id+"@example.test",passwordHash:"unused"}))});
+  await prisma.user.createMany({data:users.map(id=>({id,name:"Checkout test",email:id+"@example.test",passwordHash:"unused",role:[ids.staff,ids.otherStaff].includes(id)?"STAFF":"CUSTOMER"}))});
   await prisma.movie.create({data:{id:ids.movie,title:"Checkout test",durationMin:90,status:"NOW_SHOWING"}});
   await prisma.hall.create({data:{id:ids.hall,name:ids.hall}});
-  await prisma.seat.createMany({data:[ids.seat1,ids.seat2,ids.seat3,ids.seat4,ids.seat5,ids.seat6,ids.seat7,ids.seat8].map((id,i)=>({id,hallId:ids.hall,rowLabel:"A",seatNumber:i+1}))});
+  await prisma.seat.createMany({data:Array.from({length:11},(_,i)=>({id:ids[`seat${i+1}`],hallId:ids.hall,rowLabel:"A",seatNumber:i+1}))});
   await prisma.showtime.create({data:{id:ids.showtime,movieId:ids.movie,hallId:ids.hall,startTime:new Date(Date.now()+3600000),endTime:new Date(Date.now()+10800000),basePrice:"125.50"}});
   await prisma.snack.create({data:{id:ids.snack,name:"Test popcorn",price:"25.25",stockQuantity:3}});
   async function hold(seatIds, customer = ids.buyer) {
@@ -279,6 +280,52 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
     assert.equal(result.status, 409);
     assert.match(result.data.message, /booking changed/i);
     assert.equal(await prisma.payment.count({ where: { bookingId: id } }), 0);
+  });
+
+  await t.test("staff counter cash and card checkout is authorized, idempotent and recorded correctly", async () => {
+    const cashId = await hold([ids.seat9], ids.staff);
+    const cashPath = `/${cashId}/checkout/counter-payment`;
+    const cash = { method: "CASH", outcome: "SUCCESS", confirmed: true, expectedTotal: "125.50" };
+    assert.equal((await request(cashPath, cash, ids.buyer)).status, 403);
+    assert.equal((await request(cashPath, cash, ids.otherStaff)).status, 404);
+    assert.equal((await request(cashPath, {...cash, confirmed:false}, ids.staff)).status, 400);
+    assert.equal((await request(cashPath, {...cash, expectedTotal:"1.00"}, ids.staff)).status, 409);
+    assert.equal((await request(`/${cashId}/checkout/paymob-test`, {}, ids.staff)).status, 403);
+    const staffCheckout = (await request(`/${cashId}/checkout`, undefined, ids.staff)).data;
+    assert.equal(staffCheckout.staffCounterAvailable, true);
+    assert.equal(staffCheckout.paymobTestAvailable, false);
+    assert.equal((await request(path)).data.staffCounterAvailable, false);
+    const concurrent = await Promise.all([request(cashPath,cash,ids.staff), request(cashPath,cash,ids.staff)]);
+    assert.ok(concurrent.some(r => r.status === 200));
+    assert.ok(concurrent.every(r => [200,409].includes(r.status)));
+    assert.equal(await prisma.payment.count({where:{bookingId:cashId,status:"SUCCESS"}}),1);
+    assert.equal(await prisma.ticket.count({where:{bookingSeat:{bookingId:cashId}}}),1);
+    assert.equal((await request(cashPath,cash,ids.staff)).data.booking.paymentMethod,"CASH");
+    assert.equal(await prisma.auditLog.count({where:{actorId:ids.staff,entityId:cashId,action:"STAFF_COUNTER_PAYMENT"}}),1);
+    const cardId = await hold([ids.seat10],ids.staff);
+    const cardPath = `/${cardId}/checkout/counter-payment`;
+    await prisma.snack.update({where:{id:ids.snack},data:{stockQuantity:5}});
+    assert.equal((await request(`/${cardId}/snacks`,{items:[{snackId:ids.snack,quantity:1}]},ids.staff,"PUT")).status,200);
+    const card = {...cash,method:"CARD",expectedTotal:"150.75"};
+    const declined = await request(cardPath,{...card,outcome:"FAILED"},ids.staff);
+    assert.equal(declined.status,402);
+    assert.equal(declined.data.booking.status,"PENDING");
+    assert.equal(await prisma.ticket.count({where:{bookingSeat:{bookingId:cardId}}}),0);
+    assert.equal((await prisma.snack.findUnique({where:{id:ids.snack}})).stockQuantity,5);
+    const approved = await request(cardPath,card,ids.staff);
+    assert.equal(approved.status,200);
+    assert.equal(approved.data.booking.paymentMethod,"CARD");
+    assert.equal(approved.data.booking.tickets.length,1);
+    assert.equal((await prisma.snack.findUnique({where:{id:ids.snack}})).stockQuantity,4);
+    const adminUrl = endpoint.replace("/api/bookings", "/api/admin/bookings/") + cardId;
+    const admin = await fetch(adminUrl,{headers:{Authorization:"Bearer "+token(ids.staff)}});
+    const details=(await admin.json()).booking;
+    assert.equal(details.walkIn,true);
+    assert.equal(details.canOpenCheckout,true);
+    assert.ok(details.payments.every(payment=>payment.method==="CARD"));
+    assert.equal(await prisma.notification.count({where:{userId:ids.staff,type:"BOOKING_CONFIRMED"}}),0);
+    const abandoned = await hold([ids.seat11], ids.staff);
+    assert.equal((await request(`/${abandoned}/release`, {}, ids.staff)).status,200);
   });
 
 });

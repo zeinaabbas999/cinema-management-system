@@ -162,7 +162,7 @@ function App() {
   }
 
   async function openSeats({ movieId, showtimeId }) {
-    if (token && session.user.role === "CUSTOMER") {
+    if (token && ["CUSTOMER", "STAFF"].includes(session.user.role)) {
       async function switchShowtime(confirmed) {
         const response = await fetch("/api/bookings/switch-showtime", {
           method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
@@ -216,7 +216,7 @@ function App() {
     const Screen = pages.find(({ to }) => to === adminPath)?.Screen;
     return (
       <AdminLayout user={session.user} pages={pages} path={adminPath} onNavigate={navigate} onLogout={logout}>
-        {Screen ? <Screen key={adminPath === "/admin/bookings" ? location : adminPath} token={token} role={role} showtimeId={params.get("showtime") ?? ""} onNavigate={(target) => navigate("/admin/" + target)} /> : (
+        {Screen ? <Screen key={adminPath === "/admin/bookings" ? location : adminPath} token={token} role={role} showtimeId={params.get("showtime") ?? ""} onStartBooking={() => navigate("/movies")} onOpenCheckout={openCheckout} onNavigate={(target) => navigate("/admin/" + target)} /> : (
           <section><h1>Page unavailable</h1><p>This admin page is unavailable for your account.</p></section>
         )}
       </AdminLayout>
@@ -252,13 +252,13 @@ function App() {
     const movieId = params.get("movie");
     page = <section className="cinema-container seat-page">
       {!token && <button type="button" className="seat-sign-in" onClick={() => requestLogin(location)}>Sign in to reserve seats</button>}
-      <SeatSelection showtimeId={seatRoute[1]} token={token}
+      <SeatSelection showtimeId={seatRoute[1]} token={token} role={role}
         onBack={() => navigate(movieId && /^[\w-]+$/.test(movieId) ? "/movies/" + movieId : "/movies")}
         onBookingCreated={(booking) => openCheckout(booking.id)} />
     </section>;
   } else if (checkoutRoute) {
     page = <section className="cinema-container checkout-page">
-      <Checkout bookingId={checkoutRoute[1]} token={token} onBack={() => navigate("/movies")} />
+      <Checkout bookingId={checkoutRoute[1]} token={token} role={role} onBack={() => navigate("/movies")} />
     </section>;
   } else if (pathname === "/account") {
     page = <section className="cinema-container account-page">

@@ -165,7 +165,7 @@ bookings.get("/showtimes/:showtimeId/seats", (req, res, next) => {
 });
 
 bookings.post("/switch-showtime", requireAuth, async (req, res) => {
-  if (req.user.role !== "CUSTOMER") return res.status(403).json({ message: "Customer account required." });
+  if (!["CUSTOMER", "STAFF"].includes(req.user.role)) return res.status(403).json({ message: "Customer or staff account required." });
   const { showtimeId, confirmed } = req.body ?? {};
   if (typeof showtimeId !== "string" || !showtimeId || typeof confirmed !== "boolean") return res.status(400).json({ message: "Invalid showtime selection." });
   try {
@@ -188,8 +188,8 @@ bookings.post("/switch-showtime", requireAuth, async (req, res) => {
 });
 
 bookings.post("/", requireAuth, async (req, res) => {
-  if (req.user.role !== "CUSTOMER") {
-    return res.status(403).json({ message: "Only customers can create bookings." });
+  if (!["CUSTOMER", "STAFF"].includes(req.user.role)) {
+    return res.status(403).json({ message: "Only customers and staff can create bookings." });
   }
 
   const { showtimeId, seatIds } = req.body ?? {};
@@ -248,6 +248,7 @@ bookings.post("/", requireAuth, async (req, res) => {
         },
         select: { id: true, showtimeId: true, status: true, totalAmount: true, holdExpiresAt: true },
       });
+      if (req.user.role === "STAFF") await tx.auditLog.create({ data: { actorId: req.user.id, action: "STAFF_WALK_IN_RESERVED", entityType: "Booking", entityId: created.id, details: { showtimeId } } });
       return created;
     });
 
@@ -342,7 +343,7 @@ bookings.patch("/:bookingId/seats", requireAuth, async (req, res) => {
 });
 
 bookings.post("/:bookingId/release", requireAuth, async (req, res) => {
-  if (req.user.role !== "CUSTOMER") return res.status(403).json({ message: "Customer account required." });
+  if (!["CUSTOMER", "STAFF"].includes(req.user.role)) return res.status(403).json({ message: "Customer or staff account required." });
   try {
     await createBookingWithRetry(async tx => {
       const booking = await tx.booking.findFirst({ where: { id: req.params.bookingId, userId: req.user.id }, include: { payments: true } });
