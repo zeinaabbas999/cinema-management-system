@@ -1,4 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
+import "./NotificationsSection.css";
+
+const notificationDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
 
 export default function NotificationsSection({ apiBase = "", token = "", onOpenWaitlist }) {
   const [notifications, setNotifications] = useState([]);
@@ -102,14 +105,15 @@ export default function NotificationsSection({ apiBase = "", token = "", onOpenW
   }
 
   return (
-    <section>
-      <div>
+    <section className="account-notifications">
+      <div className="notification-heading">
         <h2>
           Notifications {unreadCount > 0 ? `(${unreadCount} unread)` : ""}
         </h2>
         {unreadCount > 0 && (
           <button
             type="button"
+            className="nav-secondary"
             onClick={markAllAsRead}
             disabled={markingAll}
           >
@@ -123,35 +127,36 @@ export default function NotificationsSection({ apiBase = "", token = "", onOpenW
       {notifications.length === 0 ? (
         <p>You have no notifications yet.</p>
       ) : (
-        <ul>
+        <ul className="notification-list">
           {notifications.map((n) => (
-            <li key={n.id}>
-              <div>
+            <li key={n.id} className="notification-item" data-unread={!n.isRead}>
+              <div className="notification-content">
+              <div className="notification-title">
                 <strong>{n.title}</strong>
-                {!n.isRead && <span> (Unread)</span>}
+                {!n.isRead && <span className="notification-unread">Unread</span>}
               </div>
-              <p>{n.message}</p>
-              <small>{new Date(n.createdAt).toLocaleString()}</small>
+              <p>{n.message.replace(/(Your booking) \([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\)/gi, "$1")}</p>
+              <time dateTime={n.createdAt}>{notificationDate.format(new Date(n.createdAt))}</time>
+              </div>
+              <div className="notification-actions">
               {n.type === "WAITLIST_OFFER" && onOpenWaitlist && (
-                <div>
                   <button type="button" className="nav-secondary" disabled={busyId === n.id}
                     onClick={async () => {
                       if (!n.isRead) await markAsRead(n.id);
                       onOpenWaitlist();
                     }}>View waitlist offer</button>
-                </div>
               )}
               {!n.isRead && (
-                <div>
                   <button
                     type="button"
+                    className="nav-secondary"
                     onClick={() => markAsRead(n.id)}
                     disabled={busyId === n.id}
                   >
                     {busyId === n.id ? "Saving..." : "Mark as read"}
                   </button>
-                </div>
               )}
+              </div>
             </li>
           ))}
         </ul>

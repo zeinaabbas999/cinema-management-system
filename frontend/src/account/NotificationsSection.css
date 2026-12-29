@@ -1,0 +1,31 @@
+.notification-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.notification-heading h2 { margin: 0; }
+.notification-list { list-style: none; margin: 0; padding: 0; }
+.notification-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px;
+  border-bottom: 1px solid var(--cinema-border);
+}
+.notification-item[data-unread="true"] { background: var(--cinema-surface); }
+.notification-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.notification-unread { color: var(--cinema-muted); font-size: .75rem; }
+.notification-content { min-width: 0; overflow-wrap: anywhere; }
+.notification-content p { margin: 5px 0; }
+.notification-content time { color: var(--cinema-muted); font-size: .8rem; }
+.notification-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
+.account-notifications button { padding: 8px 12px; min-height: 36px; font-size: .875rem; }
+@media (max-width: 640px) {
+  .notification-item { align-items: flex-start; flex-direction: column; gap: 10px; padding-inline: 8px; }
+  .notification-actions { flex-shrink: 1; }
+}
