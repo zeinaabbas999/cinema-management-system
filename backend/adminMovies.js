@@ -3,10 +3,13 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 const { randomUUID } = require("crypto");
+const { uploadDirectory } = require("./uploadStorage");
 
 const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
+const { ReservationConflict } = require("./upcomingReservations");
+const { affectedScreenings, cancelAffectedScreenings } = require("./showtimeCancellation");
 
 const adminMovies = Router();
 
@@ -32,10 +35,22 @@ function requireAdmin(req, res, next) {
 
 adminMovies.use(requireAuth, requireAdmin);
 
+async function updateMovieScheduleSafely(movieId, data, cancellation, actorId) {
+  return prisma.$transaction(async tx => {
+    const existing = await tx.movie.findUnique({ where: { id: movieId } });
+    if (!existing) return null;
+    if (data.status !== undefined && data.status !== "NOW_SHOWING" && (data.status !== existing.status || cancellation)) await cancelAffectedScreenings(tx, { movieId }, cancellation, actorId);
+    if (data.durationMin !== undefined && data.durationMin !== existing.durationMin && await tx.showtime.count({
+      where: { movieId, status: "SCHEDULED", startTime: { gt: new Date() } },
+    })) throw new ReservationConflict("Cannot change movie duration while future showtimes are scheduled.");
+    return tx.movie.update({ where: { id: movieId }, data });
+  }, { isolationLevel: "Serializable", timeout: 60000 });
+}
+
 // Configure movie poster uploads.
 const uploadStorage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const uploadDir = path.join(__dirname, "uploads", "movie-posters");
+    const uploadDir = path.join(uploadDirectory, "movie-posters");
 
     fs.mkdir(uploadDir, { recursive: true }, (error) => {
       cb(error, uploadDir);
@@ -194,6 +209,7 @@ adminMovies.patch("/:movieId", async (req, res) => {
       "durationMin",
       ...STRING_FIELDS,
       "status",
+      "cancellation",
     ];
 
     const hasUnknownField = Object.keys(body).some(
@@ -235,13 +251,12 @@ adminMovies.patch("/:movieId", async (req, res) => {
     if (durationMin !== undefined) data.durationMin = durationMin;
     if (body.status !== undefined) data.status = body.status;
 
-    const movie = await prisma.movie.update({
-      where: { id: req.params.movieId },
-      data,
-    });
+    const movie = await updateMovieScheduleSafely(req.params.movieId, data, body.cancellation, req.user.id);
+    if (!movie) return res.status(404).json({ message: "Movie not found." });
 
     return res.json({ movie });
   } catch (error) {
+    if (error instanceof ReservationConflict || error.code === "P2034") return res.status(409).json({ message: error instanceof ReservationConflict ? error.message : "The schedule changed. Try again." });
     if (error.code === "P2025") {
       return res.status(404).json({ message: "Movie not found." });
     }
@@ -252,15 +267,26 @@ adminMovies.patch("/:movieId", async (req, res) => {
 });
 
 // Archive a movie.
+adminMovies.get("/:movieId/cancellation-impact", async (req, res) => {
+  try {
+    const movie = await prisma.movie.findUnique({ where: { id: req.params.movieId }, select: { id: true } });
+    if (!movie) return res.status(404).json({ message: "Movie not found." });
+    const [screenings, relatedShowtimes] = await Promise.all([
+      affectedScreenings(prisma, { movieId: movie.id }),
+      prisma.showtime.count({ where: { movieId: movie.id } }),
+    ]);
+    return res.json({ screenings, relatedShowtimes });
+  } catch (error) { return res.status(500).json({ message: "Could not load affected screenings." }); }
+});
+
 adminMovies.patch("/:movieId/archive", async (req, res) => {
   try {
-    const movie = await prisma.movie.update({
-      where: { id: req.params.movieId },
-      data: { status: "ARCHIVED" },
-    });
+    const movie = await updateMovieScheduleSafely(req.params.movieId, { status: "ARCHIVED" }, req.body?.cancellation, req.user.id);
+    if (!movie) return res.status(404).json({ message: "Movie not found." });
 
     return res.json({ movie });
   } catch (error) {
+    if (error instanceof ReservationConflict || error.code === "P2034") return res.status(409).json({ message: error instanceof ReservationConflict ? error.message : "The schedule changed. Try again." });
     if (error.code === "P2025") {
       return res.status(404).json({ message: "Movie not found." });
     }

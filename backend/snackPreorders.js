@@ -18,10 +18,11 @@ const orderFields = {
 const bookingFields = {
   id: true,
   status: true,
-  totalAmount: true,
   holdExpiresAt: true,
   showtime: { select: { status: true, startTime: true } },
   snackOrder: { select: orderFields },
+  bookingSeats: { select: { priceAtBooking: true } },
+  payments: { select: { status: true } },
 };
 
 async function readBooking(db, bookingId, userId) {
@@ -45,8 +46,12 @@ function bookingProblem(booking) {
   return null;
 }
 
+function ticketTotal(booking) {
+  return booking.bookingSeats.reduce((total, seat) => total.plus(seat.priceAtBooking), new Prisma.Decimal(0));
+}
+
 function summary(booking, order) {
-  const ticketSubtotal = booking.totalAmount;
+  const ticketSubtotal = ticketTotal(booking);
   const snackSubtotal = order?.totalAmount ?? new Prisma.Decimal(0);
 
   return {
@@ -111,8 +116,18 @@ async function retrySnackTransaction(operation) {
 }
 
 async function saveSnackOrder(tx, booking, items) {
+  if (booking.payments.some(payment => ["PENDING", "SUCCESS"].includes(payment.status))) {
+    return { problem: { status: 409, message: "Snacks cannot be changed while payment is being verified." } };
+  }
+  // Serialize draft changes with checkout preparation and seat edits.
+  const locked = await tx.booking.updateMany({
+    where: { id: booking.id, status: "PENDING", holdExpiresAt: { gt: new Date() } },
+    data: { updatedAt: new Date() },
+  });
+  if (!locked.count) return { problem: { status: 409, message: "Your reservation has expired." } };
   if (items.length === 0) {
     if (booking.snackOrder) await tx.snackOrder.delete({ where: { bookingId: booking.id } });
+    await tx.booking.update({ where: { id: booking.id }, data: { totalAmount: ticketTotal(booking) } });
     return { data: summary(booking, null) };
   }
 
@@ -135,8 +150,9 @@ async function saveSnackOrder(tx, booking, items) {
     lines.push({ snackId, quantity, unitPrice: snack.price });
   }
 
-  if (totalAmount.gt("99999999.99")) {
-    return { problem: { status: 400, message: "The snack total is too large." } };
+  const bookingTotal = ticketTotal(booking).plus(totalAmount);
+  if (bookingTotal.gt("99999999.99")) {
+    return { problem: { status: 400, message: "The booking total is too large." } };
   }
 
   // A pending order is a draft. Checkout must recheck and reserve stock atomically.
@@ -146,6 +162,7 @@ async function saveSnackOrder(tx, booking, items) {
     update: { totalAmount, items: { deleteMany: {}, create: lines } },
     select: orderFields,
   });
+  await tx.booking.update({ where: { id: booking.id }, data: { totalAmount: bookingTotal } });
   return { data: summary(booking, order) };
 }
 

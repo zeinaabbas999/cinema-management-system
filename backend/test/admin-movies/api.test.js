@@ -5,6 +5,9 @@ const { randomUUID } = require("node:crypto");
 const { once } = require("node:events");
 const test = require("node:test");
 const jwt = require("jsonwebtoken");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -20,6 +23,13 @@ test(
 
     const secret = randomUUID() + randomUUID();
     process.env.JWT_SECRET = secret;
+
+    const uploadRoot = await fs.mkdtemp(path.join(os.tmpdir(), "cnc-poster-test-"));
+    process.env.CNC_UPLOAD_DIRECTORY = uploadRoot;
+    t.after(async () => {
+      delete process.env.CNC_UPLOAD_DIRECTORY;
+      await fs.rm(uploadRoot, { recursive: true, force: true });
+    });
 
     const prisma = require("../../db");
     const app = require("../../server");
@@ -122,6 +132,24 @@ test(
       });
 
       assert.equal(response.status, 403);
+    });
+
+    await t.test("uploads posters into the persistent directory and serves the original URL", async () => {
+      const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aUQ0AAAAASUVORK5CYII=", "base64");
+      const form = new FormData();
+      form.append("poster", new Blob([image], { type: "image/png" }), "poster.png");
+      const response = await fetch(`${baseUrl}/api/admin/movies/upload-poster`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: form,
+      });
+      assert.equal(response.status, 201);
+      const { posterUrl } = await response.json();
+      assert.match(posterUrl, /^\/uploads\/movie-posters\/[a-f0-9-]+\.png$/);
+      assert.deepEqual(await fs.readFile(path.join(uploadRoot, "movie-posters", path.basename(posterUrl))), image);
+      const publicImage = await fetch(`${baseUrl}${posterUrl}`);
+      assert.equal(publicImage.status, 200);
+      assert.deepEqual(Buffer.from(await publicImage.arrayBuffer()), image);
     });
 
     await t.test("creates a movie", async () => {

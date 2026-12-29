@@ -2,6 +2,8 @@ const { setTimeout: delay } = require("node:timers/promises");
 const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
+const { expireBookingHolds, releaseHold } = require("./bookingHolds");
+const { expireWaitlistEntries, matchWaitlistForShowtime } = require("./waitlistMatching");
 
 const bookings = Router();
 const HOLD_MS = 10 * 60 * 1000;
@@ -36,21 +38,12 @@ async function createBookingWithRetry(operation) {
 // Release only expired customer booking holds, never waitlist offers.
 // Keep booking-seat history for later reporting and cancellation.
 async function releaseExpiredHolds(tx, showtimeId, now) {
-  const expired = await tx.booking.findMany({
-    where: { showtimeId, status: "PENDING", holdExpiresAt: { lte: now } },
-    select: { id: true },
+  // Clean up orphaned holds created by the former waitlist acceptance flow.
+  await tx.seatAllocation.deleteMany({
+    where: { showtimeId, bookingId: null, waitlistOfferId: { not: null }, status: "HELD", expiresAt: { lte: now } },
   });
-  for (const { id } of expired) {
-    const updated = await tx.booking.updateMany({
-      where: { id, status: "PENDING", holdExpiresAt: { lte: now } },
-      data: { status: "EXPIRED" },
-    });
-    if (updated.count === 1) {
-      await tx.seatAllocation.deleteMany({
-        where: { bookingId: id, status: "HELD" },
-      });
-    }
-  }
+  await expireBookingHolds(tx, { showtimeId }, now);
+  if ((await expireWaitlistEntries(tx, now, showtimeId)).size) await matchWaitlistForShowtime(tx, showtimeId);
 }
 
 function bookableShowtime(id, now) {
@@ -171,9 +164,32 @@ bookings.get("/showtimes/:showtimeId/seats", (req, res, next) => {
   }
 });
 
+bookings.post("/switch-showtime", requireAuth, async (req, res) => {
+  if (!["CUSTOMER", "STAFF"].includes(req.user.role)) return res.status(403).json({ message: "Customer or staff account required." });
+  const { showtimeId, confirmed } = req.body ?? {};
+  if (typeof showtimeId !== "string" || !showtimeId || typeof confirmed !== "boolean") return res.status(400).json({ message: "Invalid showtime selection." });
+  try {
+    const result = await createBookingWithRetry(async tx => {
+      const now = new Date();
+      if (!await tx.showtime.findFirst({ where: bookableShowtime(showtimeId, now), select: { id: true } })) throw new BookingError(404, "Showtime is unavailable.");
+      await expireBookingHolds(tx, { userId: req.user.id }, now);
+      const holds = await tx.booking.findMany({ where: { userId: req.user.id, showtimeId: { not: showtimeId }, status: "PENDING" }, include: { payments: true } });
+      if (holds.some(paymentBlocksEdit)) throw new BookingError(409, "A payment needs verification before you can change screenings. Check My Bookings.");
+      if (holds.length && !confirmed) return { requiresConfirmation: true };
+      for (const hold of holds) await releaseHold(tx, hold, now, false);
+      return { requiresConfirmation: false };
+    });
+    return res.json(result);
+  } catch (error) {
+    if (error instanceof BookingError) return res.status(error.status).json({ message: error.message });
+    if (isWriteConflict(error)) return res.status(409).json({ message: "Reservation changed. Try again." });
+    return res.status(500).json({ message: "Could not change screenings." });
+  }
+});
+
 bookings.post("/", requireAuth, async (req, res) => {
-  if (req.user.role !== "CUSTOMER") {
-    return res.status(403).json({ message: "Only customers can create bookings." });
+  if (!["CUSTOMER", "STAFF"].includes(req.user.role)) {
+    return res.status(403).json({ message: "Only customers and staff can create bookings." });
   }
 
   const { showtimeId, seatIds } = req.body ?? {};
@@ -232,6 +248,7 @@ bookings.post("/", requireAuth, async (req, res) => {
         },
         select: { id: true, showtimeId: true, status: true, totalAmount: true, holdExpiresAt: true },
       });
+      if (req.user.role === "STAFF") await tx.auditLog.create({ data: { actorId: req.user.id, action: "STAFF_WALK_IN_RESERVED", entityType: "Booking", entityId: created.id, details: { showtimeId } } });
       return created;
     });
 
@@ -306,6 +323,9 @@ bookings.patch("/:bookingId/seats", requireAuth, async (req, res) => {
         data: { totalAmount: subtotal.plus(hold.snackOrder?.totalAmount ?? 0) },
       });
       if (!changed.count) throw new BookingError(409, "Your seat hold is no longer available.");
+      if (removed.length && await tx.waitlistEntry.count({ where: { showtimeId: showtime.id, status: "WAITING" } })) {
+        await matchWaitlistForShowtime(tx, showtime.id);
+      }
       return tx.booking.findUnique({
         where: { id: hold.id },
         select: { id: true, showtimeId: true, status: true, totalAmount: true, holdExpiresAt: true },
@@ -319,6 +339,29 @@ bookings.patch("/:bookingId/seats", requireAuth, async (req, res) => {
     }
     console.error("Seat edit failed:", error.code ?? error.name);
     return res.status(500).json({ message: "Could not save seat changes." });
+  }
+});
+
+bookings.post("/:bookingId/release", requireAuth, async (req, res) => {
+  if (!["CUSTOMER", "STAFF"].includes(req.user.role)) return res.status(403).json({ message: "Customer or staff account required." });
+  try {
+    await createBookingWithRetry(async tx => {
+      const booking = await tx.booking.findFirst({ where: { id: req.params.bookingId, userId: req.user.id }, include: { payments: true } });
+      if (!booking) throw new BookingError(404, "Booking not found.");
+      if (booking.status === "EXPIRED") return;
+      if (booking.status !== "PENDING") throw new BookingError(409, "Only pending reservations can be released.");
+      const now = new Date();
+      if (booking.holdExpiresAt && booking.holdExpiresAt > now && paymentBlocksEdit(booking)) {
+        throw new BookingError(409, "A payment is being verified. Check its status before releasing your seats.");
+      }
+      if (!await releaseHold(tx, booking, now, false)) throw new BookingError(409, "Booking changed. Please reload.");
+    });
+    return res.json({ message: "Reservation released." });
+  } catch (error) {
+    if (error instanceof BookingError) return res.status(error.status).json({ message: error.message });
+    if (isWriteConflict(error)) return res.status(409).json({ message: "Booking changed. Please reload." });
+    console.error("Reservation release failed:", error.code ?? error.name);
+    return res.status(500).json({ message: "Could not release your reservation." });
   }
 });
 

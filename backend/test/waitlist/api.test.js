@@ -336,5 +336,25 @@ test(
     const me2AfterData = await me2AfterCascade.json();
     assert.equal(me2AfterData.entries[0].status, "OFFERED");
     assert.equal(me2AfterData.entries[0].activeOffer.seats.length, 1);
+
+    // A buyer viewing seats releases an expired offer even if the recipient never visits the waitlist.
+    const offerId = me2AfterData.entries[0].activeOffer.id;
+    await prisma.waitlistOffer.update({ where: { id: offerId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    const seatMap = await fetch(`${baseUrl}/api/bookings/showtimes/${showtime.id}/seats`);
+    assert.equal(seatMap.status, 200);
+    assert.equal(await prisma.seatAllocation.count({ where: { waitlistOfferId: offerId } }), 0);
+    assert.equal((await prisma.waitlistEntry.findUnique({ where: { id: join2Data.entry.id } })).status, "EXPIRED");
+
+    // An unmatched request remains in history with no offer notification after its screening ends.
+    const missed = await prisma.waitlistEntry.create({ data: { userId: customer1.id, showtimeId: showtime.id, seatCount: 2 } });
+    const before = await prisma.notification.count({ where: { userId: customer1.id } });
+    const past = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    await prisma.showtime.update({ where: { id: showtime.id }, data: { startTime: past, endTime: new Date(past.getTime() + 2 * 60 * 60 * 1000) } });
+    const history = await fetch(`${baseUrl}/api/waitlist/me`, { headers: { Authorization: `Bearer ${token1}` } });
+    const { entries } = await history.json();
+    const ended = entries.find(entry => entry.id === missed.id);
+    assert.equal(ended.status, "EXPIRED");
+    assert.equal(ended.activeOffer, null);
+    assert.equal(await prisma.notification.count({ where: { userId: customer1.id } }), before);
   }
 );

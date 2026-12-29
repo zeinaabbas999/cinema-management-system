@@ -10,6 +10,12 @@ const halls = [
   { name: "4DX", rows: 5, seatsPerRow: 10, price: "260.00" },
 ];
 
+const snackSizes = [
+  ["nachos", "Nachos", "Tortilla chips served with cheese sauce and salsa.", "75.00", "90.00"],
+  ["blueberry-slushie", "Blueberry Slushie", "Frozen blueberry-flavored drink.", "45.00", "55.00"],
+  ["raspberry-slushie", "Raspberry Slushie", "Frozen raspberry-flavored drink.", "45.00", "55.00"],
+];
+
 const snacks = [
   ["salted-popcorn-small", "Salted Popcorn (Small)", "Freshly popped popcorn tossed with salt.", "50.00", "salted-popcorn"],
   ["salted-popcorn", "Salted Popcorn (Medium)", "Freshly popped popcorn tossed with salt.", "65.00", "salted-popcorn"],
@@ -23,9 +29,6 @@ const snacks = [
   ["cola", "Cola", "Chilled Coca-Cola.", "35.00", "cola"],
   ["sprite", "Sprite", "Chilled lemon-lime soda.", "35.00", "sprite"],
   ["red-bull", "Red Bull", "Original Red Bull served chilled.", "55.00", "red-bull"],
-  ["nachos", "Nachos", "Tortilla chips served with cheese sauce and salsa.", "75.00", "nachos"],
-  ["blueberry-slushie", "Blueberry Slushie", "Frozen blueberry-flavored drink.", "45.00", "blueberry-slushie"],
-  ["raspberry-slushie", "Raspberry Slushie", "Frozen raspberry-flavored drink.", "45.00", "raspberry-slushie"],
 ].map(([slug, name, description, price, image]) => ({
   slug, name, description, price, imageUrl: image ? "/demo/snacks/" + image + ".png" : null,
 }));
@@ -34,6 +37,30 @@ function demoId(key) {
   const hex = createHash("sha256").update("cnc-demo:" + key).digest("hex");
   return [hex.slice(0, 8), hex.slice(8, 12), "8" + hex.slice(13, 16),
     "8" + hex.slice(17, 20), hex.slice(20, 32)].join("-");
+}
+
+async function seedSnackSizes(tx) {
+  for (const [slug, name, description, regularPrice, mediumPrice] of snackSizes) {
+    const shared = { description, imageUrl: `/demo/snacks/${slug}.png`, isAvailable: true, stockQuantity: 60 };
+    const regularName = `${name} (Regular)`;
+    if (!await tx.snack.findFirst({ where: { name: regularName }, select: { id: true } })) {
+      const existing = await tx.snack.findFirst({ where: { name }, select: { id: true } });
+      if (existing) {
+        // Preserve existing order references, prices and inventory.
+        await tx.snack.update({ where: { id: existing.id }, data: { name: regularName } });
+      } else {
+        await tx.snack.createMany({ data: [{ ...shared, id: demoId(`snack:${slug}`), name: regularName, price: regularPrice }], skipDuplicates: true });
+      }
+    }
+    const mediumName = `${name} (Medium)`;
+    if (!await tx.snack.findFirst({ where: { name: mediumName }, select: { id: true } })) {
+      await tx.snack.createMany({ data: [{ ...shared, id: demoId(`snack:${slug}-medium`), name: mediumName, price: mediumPrice }], skipDuplicates: true });
+    }
+    await tx.snack.updateMany({
+      where: { name: { in: [regularName, mediumName] }, OR: [{ imageUrl: null }, { imageUrl: `/demo/snacks/${slug}.jpg` }] },
+      data: { imageUrl: shared.imageUrl },
+    });
+  }
 }
 
 function demoSchedule(now) {
@@ -80,6 +107,7 @@ async function seed(db, now) {
       data: snackData,
       skipDuplicates: true,
     });
+    await seedSnackSizes(tx);
     await tx.snack.updateMany({
       where: { id: demoId("snack:salted-popcorn"), name: "Salted Popcorn" },
       data: { name: "Salted Popcorn (Medium)" },
@@ -119,7 +147,7 @@ async function main() {
   const db = require("../db");
   try {
     await seed(db, new Date());
-    console.log(`Demo seed ready: ${movies.length} movies, ${movies.length * 3} showtimes, 4 halls, 650 seats, ${snacks.length} snacks and 5 demo accounts.`);
+    console.log(`Demo seed ready: ${movies.length} movies, ${movies.length * 3} showtimes, 4 halls, 650 seats, ${snacks.length + snackSizes.length * 2} snacks and 5 demo accounts.`);
   } finally {
     await db.$disconnect();
   }
@@ -132,4 +160,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { demoSchedule, seed };
+module.exports = { demoSchedule, seed, seedSnackSizes };

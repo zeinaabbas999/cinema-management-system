@@ -1,0 +1,44 @@
+.customer-layout .movie-nav-dropdown { position: relative; }
+.customer-layout .customer-nav-links .movie-nav-trigger {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  white-space: nowrap;
+  padding: .95rem .2rem;
+  min-height: 0;
+  font-size: .9rem;
+  font-weight: 650;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--cinema-muted);
+}
+.customer-layout .customer-nav-links .movie-nav-trigger:hover,
+.customer-layout .customer-nav-links .movie-nav-trigger[data-active="true"] { background: transparent; color: var(--cinema-cream); }
+.movie-nav-trigger[data-active="true"]::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--cinema-red); }
+.movie-nav-chevron { width: .4rem; height: .4rem; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg) translateY(-2px); }
+.movie-nav-trigger[aria-expanded="true"] .movie-nav-chevron { transform: rotate(225deg); }
+.customer-layout .movie-nav-dropdown .movie-nav-options {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  min-width: 10rem;
+  padding: .3rem;
+  background: var(--cinema-surface);
+  border: 1px solid var(--cinema-border);
+  border-radius: var(--control-radius);
+}
+.customer-layout .customer-nav-links .movie-nav-options a { display: block; padding: .55rem .75rem; color: var(--cinema-cream); }
+.customer-layout .customer-nav-links .movie-nav-options a:hover,
+.customer-layout .customer-nav-links .movie-nav-options a[aria-current] { background: var(--cinema-charcoal); }
+.customer-layout .customer-nav-links .movie-nav-options a[aria-current]::after { display: none; }
+.customer-layout .upcoming-movies .catalog-filters { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+@media (max-width: 850px) {
+  .customer-layout .customer-nav-links .movie-nav-trigger { padding-block: .6rem; }
+}
+@media (max-width: 520px) {
+  .customer-layout .customer-nav-links .movie-nav-trigger { font-size: .85rem; }
+  .customer-layout .upcoming-movies .catalog-filters { grid-template-columns: minmax(0, 1fr); }
+}

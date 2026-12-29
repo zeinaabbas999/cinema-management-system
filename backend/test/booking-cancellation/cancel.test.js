@@ -267,6 +267,7 @@ test(
         assert.equal(res.data.releasedSeatsCount, 1);
         assert.equal(res.data.notification.type, "BOOKING_CANCELLED");
         assert.equal(res.data.notification.userId, owner.id);
+        assert.match(res.data.notification.message, /Seats A1 have been released/);
 
         const remainingAlloc = await prisma.seatAllocation.findMany({
           where: { bookingId: booking.id },

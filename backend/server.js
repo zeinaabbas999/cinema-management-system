@@ -8,7 +8,9 @@ const { snacks, snackMenu } = require("./snackPreorders");
 const { hashPassword, verifyPassword } = require("./password");
 const jwt = require("jsonwebtoken");
 const { getJwtSecret, requireAuth } = require("./auth");
-const { matchWaitlistForShowtime } = require("./waitlistMatching");
+const { matchWaitlistForShowtime, expireWaitlistEntries } = require("./waitlistMatching");
+const { expireBookingHolds } = require("./bookingHolds");
+const { uploadDirectory, bundledUploads } = require("./uploadStorage");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -16,7 +18,10 @@ const PORT = process.env.PORT || 5000;
 // Middleware
 app.use(cors());
 app.use(express.json());
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+app.use("/uploads", express.static(uploadDirectory));
+if (uploadDirectory !== bundledUploads) {
+  app.use("/uploads", express.static(bundledUploads));
+}
 
 // Test route
 app.get("/api/health", (req, res) => {
@@ -48,12 +53,12 @@ app.post("/api/auth/register", async (req, res) => {
 
   if (
     typeof password !== "string" ||
-    password.length < 15 ||
+    password.length < 8 ||
     password.length > 128
   ) {
     return res
       .status(400)
-      .json({ message: "Use a password of 15 to 128 characters." });
+      .json({ message: "Use a password of 8 to 128 characters." });
   }
 
   try {
@@ -82,6 +87,10 @@ app.post("/api/auth/register", async (req, res) => {
   }
 });
 
+const loginAttempts = new Map();
+const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+const LOGIN_ATTEMPT_LIMIT = 10;
+
 app.post("/api/auth/login", async (req, res) => {
   const { email, password } = req.body ?? {};
   const cleanEmail =
@@ -103,6 +112,21 @@ app.post("/api/auth/login", async (req, res) => {
     console.error("JWT_SECRET must be at least 32 bytes.");
     return res.status(500).json({ message: "Login is unavailable." });
   }
+
+  const now = Date.now();
+  const attemptKey = `${req.ip}:${cleanEmail}`;
+  const previous = loginAttempts.get(attemptKey);
+  const attempts = previous && previous.expiresAt > now ? previous : { count: 0, expiresAt: now + LOGIN_WINDOW_MS };
+  if (attempts.count >= LOGIN_ATTEMPT_LIMIT) {
+    res.set("Retry-After", String(Math.ceil((attempts.expiresAt - now) / 1000)));
+    return res.status(429).json({ message: "Too many login attempts. Please try again in a few minutes." });
+  }
+  if (loginAttempts.size >= 5000) {
+    for (const [key, value] of loginAttempts) if (value.expiresAt <= now) loginAttempts.delete(key);
+    if (loginAttempts.size >= 5000) loginAttempts.delete(loginAttempts.keys().next().value);
+  }
+  attempts.count++;
+  loginAttempts.set(attemptKey, attempts);
 
   try {
     const user = await prisma.user.findUnique({
@@ -130,6 +154,7 @@ app.post("/api/auth/login", async (req, res) => {
       subject: user.id,
       expiresIn: "1h",
     });
+    loginAttempts.delete(attemptKey);
 
     return res.json({
       token,
@@ -172,7 +197,9 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
               movie: { select: { title: true } },
             },
           },
-          payments: { where: { status: "SUCCESS" }, select: { id: true } },
+          payments: { where: { status: "SUCCESS" }, select: { id: true, method: true } },
+          bookingSeats: { select: { seat: { select: { rowLabel: true, seatNumber: true } } } },
+          allocations: { select: { seat: { select: { rowLabel: true, seatNumber: true } } } },
         },
       });
 
@@ -200,6 +227,14 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
             message: `Cannot cancel a booking with status ${booking.status}.`,
           },
         };
+      }
+
+      if ((booking.status === "PENDING" && booking.payments.length) ||
+          (booking.payments.length > 1 && booking.payments.some(payment => payment.method === "PAYMOB_CARD"))) {
+        return { error: { status: 409, message: "This payment requires review before the booking can be cancelled." } };
+      }
+      if (booking.status === "PENDING" && await tx.payment.count({ where: { bookingId: booking.id, method: "PAYMOB_CARD", status: "PENDING" } })) {
+        return { error: { status: 409, message: "Wait for payment verification before cancelling the booking." } };
       }
 
       if (booking.showtime.status !== "SCHEDULED") {
@@ -307,12 +342,14 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
       });
 
       const movieTitle = booking.showtime.movie?.title ?? "your movie";
+      const seatLabels = (booking.bookingSeats.length ? booking.bookingSeats : booking.allocations)
+        .map(({ seat }) => seat.rowLabel + seat.seatNumber).join(", ");
       const notification = await tx.notification.create({
         data: {
           userId: booking.userId,
           type: "BOOKING_CANCELLED",
           title: "Booking Cancelled",
-          message: `Your booking (${booking.id}) for ${movieTitle} has been cancelled and your seats have been released.`,
+          message: `Your booking (${booking.id}) for ${movieTitle} has been cancelled. ${seatLabels ? `Seats ${seatLabels}` : "Your seats"} have been released.`,
         },
         select: {
           id: true,
@@ -366,6 +403,7 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
 app.use("/api/movies", require("./movies"));
 app.use("/api/bookings", require("./bookings"));
 app.use("/api/waitlist", require("./waitlist"));
+app.use("/api/notifications", require("./notifications"));
 app.use("/api/admin/movies", require("./adminMovies"));
 app.use("/api/bookings/:bookingId/snacks", snacks);
 app.use("/api/snacks", snackMenu);
@@ -402,6 +440,28 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Server running at http://localhost:${PORT}`);
   });
+  let cleaningHolds = false;
+  async function cleanExpiredHolds() {
+    if (cleaningHolds) return;
+    cleaningHolds = true;
+    try {
+      await prisma.$transaction(async tx => {
+        await expireBookingHolds(tx, {});
+        await expireWaitlistEntries(tx);
+      });
+      const waiting = await prisma.waitlistEntry.findMany({
+        where: { status: "WAITING", showtime: { status: "SCHEDULED", startTime: { gt: new Date() } } },
+        select: { showtimeId: true }, distinct: ["showtimeId"],
+      });
+      for (const { showtimeId } of waiting) await matchWaitlistForShowtime(prisma, showtimeId);
+    } catch (error) {
+      console.error("Expired hold cleanup failed:", error.code ?? error.name);
+    } finally {
+      cleaningHolds = false;
+    }
+  }
+  void cleanExpiredHolds();
+  setInterval(cleanExpiredHolds, 30_000).unref();
 }
 
 module.exports = app;

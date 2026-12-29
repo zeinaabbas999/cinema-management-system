@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
+import { useDialog } from "../components/dialogContext";
+import { confirmScreeningCancellation } from "./confirmScreeningCancellation";
 
 const EMPTY_FORM = {
   title: "",
@@ -17,6 +19,7 @@ const EMPTY_FORM = {
 const API_URL = "/api/admin/movies";
 
 export default function AdminMovieManagement({ token }) {
+  const showDialog = useDialog();
   const [movies, setMovies] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [posterFile, setPosterFile] = useState(null);
@@ -129,6 +132,12 @@ export default function AdminMovieManagement({ token }) {
     try {
       setSaving(true);
 
+      const original = movies.find(movie => movie.id === editingId);
+      if (original && form.status !== original.status && form.status !== "NOW_SHOWING") {
+        const confirmation = await confirmScreeningCancellation(apiRequest, showDialog, `${API_URL}/${editingId}/cancellation-impact`, { title: `Update ${original.title}?`, action: "Change movie status", emptyMessage: "This movie will no longer be available for booking." });
+        if (!confirmation) return;
+        Object.assign(movieData, confirmation);
+      }
       movieData.posterUrl = await uploadPoster();
 
       if (editingId) {
@@ -176,15 +185,15 @@ export default function AdminMovieManagement({ token }) {
   }
 
   async function handleArchive(movieId) {
-    if (!window.confirm("Are you sure you want to archive this movie?")) {
-      return;
-    }
-
     try {
       setError("");
       setMessage("");
+      const movie = movies.find(item => item.id === movieId);
+      const confirmation = await confirmScreeningCancellation(apiRequest, showDialog, `${API_URL}/${movieId}/cancellation-impact`, { title: `Archive ${movie?.title ?? "movie"}?`, action: "Archive movie", emptyMessage: "The movie will be removed from the public catalog." });
+      if (!confirmation) return;
       await apiRequest(`${API_URL}/${movieId}/archive`, {
         method: "PATCH",
+        body: JSON.stringify(confirmation),
       });
       setMessage("Movie archived successfully.");
       await loadMovies();
@@ -194,10 +203,7 @@ export default function AdminMovieManagement({ token }) {
   }
 
   async function handleRestore(movie) {
-    const status = window.prompt(
-      "Restore as COMING_SOON or NOW_SHOWING?",
-      "COMING_SOON",
-    );
+    const status = await showDialog({ title: "Restore movie", message: `Choose the status for ${movie.title}.`, confirmLabel: "Restore movie", input: { label: "Movie status", defaultValue: "COMING_SOON", choices: [{ value: "COMING_SOON", label: "Coming soon" }, { value: "NOW_SHOWING", label: "Now showing" }] } });
 
     if (status === null) return;
 
@@ -216,24 +222,6 @@ export default function AdminMovieManagement({ token }) {
         body: JSON.stringify({ status: selectedStatus }),
       });
       setMessage("Movie restored successfully.");
-      await loadMovies();
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  async function handleDelete(movie) {
-    if (!window.confirm(`Delete "${movie.title}"? This cannot be undone.`)) {
-      return;
-    }
-
-    try {
-      setError("");
-      setMessage("");
-      await apiRequest(`${API_URL}/${movie.id}`, {
-        method: "DELETE",
-      });
-      setMessage("Movie deleted successfully.");
       await loadMovies();
     } catch (err) {
       setError(err.message);
@@ -338,9 +326,11 @@ export default function AdminMovieManagement({ token }) {
               id="trailerUrl"
               name="trailerUrl"
               type="url"
+              placeholder="https://www.youtube.com/watch?v=…"
               value={form.trailerUrl}
               onChange={handleChange}
             />
+            <small>Use a YouTube video link to display the trailer on the movie page.</small>
           </div>
           <div className="admin-editor-field">
             <label htmlFor="status">Movie Status</label>
@@ -427,9 +417,6 @@ export default function AdminMovieManagement({ token }) {
                       </button>
                     )}
 
-                    <button type="button" className="admin-danger" onClick={() => handleDelete(movie)}>
-                      Delete
-                    </button>
                   </div></td>
                 </tr>
               ))}

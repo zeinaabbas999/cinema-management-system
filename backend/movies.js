@@ -2,7 +2,7 @@ const { Router } = require("express");
 const prisma = require("./db");
 
 const movies = Router();
-const publicMovie = { status: "NOW_SHOWING" };
+const publicStatuses = ["NOW_SHOWING", "COMING_SOON"];
 const cinemaDate = new Intl.DateTimeFormat("sv-SE", {
   year: "numeric",
   month: "2-digit",
@@ -23,12 +23,15 @@ const movieCard = {
   language: true,
   ageRating: true,
   posterUrl: true,
+  status: true,
 };
 
-movies.get("/", async (_req, res) => {
+movies.get("/", async (req, res) => {
+  const status = req.query.status ?? "NOW_SHOWING";
+  if (!publicStatuses.includes(status)) return res.status(400).json({ message: "Invalid movie listing status." });
   try {
     const list = await prisma.movie.findMany({
-      where: publicMovie,
+      where: { status },
       select: {
         ...movieCard,
         showtimes: {
@@ -41,7 +44,7 @@ movies.get("/", async (_req, res) => {
     });
     const result = list.map(({ showtimes, ...movie }) => ({
       ...movie,
-      showDates: [...new Set(showtimes.map(({ startTime }) => cinemaDate.format(startTime)))],
+      showDates: status === "NOW_SHOWING" ? [...new Set(showtimes.map(({ startTime }) => cinemaDate.format(startTime)))] : [],
     }));
     return res.json({ movies: result });
   } catch (error) {
@@ -53,7 +56,7 @@ movies.get("/", async (_req, res) => {
 movies.get("/:movieId", async (req, res) => {
   try {
     const movie = await prisma.movie.findFirst({
-      where: { ...publicMovie, id: req.params.movieId },
+      where: { status: { in: publicStatuses }, id: req.params.movieId },
       select: {
         ...movieCard,
         trailerUrl: true,
@@ -78,7 +81,7 @@ movies.get("/:movieId", async (req, res) => {
     return res.json({
       movie: {
         ...movie,
-        showtimes: movie.showtimes.map((showtime) => ({
+        showtimes: movie.status === "COMING_SOON" ? [] : movie.showtimes.map((showtime) => ({
           ...showtime,
           cinemaDate: cinemaDate.format(showtime.startTime),
         })),

@@ -1,7 +1,37 @@
 const DEFAULT_OFFER_TTL_MS = 15 * 60 * 1000;
+const cairoTime = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' });
 
 function isPrismaClient(client) {
   return Boolean(client && typeof client.$transaction === 'function');
+}
+
+async function expireWaitlistEntries(tx, now = new Date(), showtimeId) {
+  const scope = showtimeId ? { showtimeId } : {};
+  const unavailable = { OR: [{ startTime: { lte: now } }, { status: { not: 'SCHEDULED' } },
+    { hall: { isActive: false } }, { movie: { status: { not: 'NOW_SHOWING' } } }] };
+  const stale = await tx.waitlistOffer.findMany({
+    where: { status: 'PENDING', waitlistEntry: scope, OR: [
+      { expiresAt: { lte: now } }, { waitlistEntry: { showtime: unavailable } },
+    ] },
+    select: { id: true, waitlistEntryId: true, waitlistEntry: { select: { userId: true, showtimeId: true } } },
+  });
+  const releasedShowtimes = new Set();
+  for (const offer of stale) {
+    const updated = await tx.waitlistOffer.updateMany({ where: { id: offer.id, status: 'PENDING' }, data: { status: 'EXPIRED', respondedAt: now } });
+    if (!updated.count) continue;
+    await tx.seatAllocation.deleteMany({ where: { waitlistOfferId: offer.id, status: 'OFFERED' } });
+    await tx.waitlistEntry.updateMany({ where: { id: offer.waitlistEntryId, status: 'OFFERED' }, data: { status: 'EXPIRED' } });
+    await tx.notification.create({ data: {
+      userId: offer.waitlistEntry.userId, type: 'OFFER_EXPIRED', title: 'Waitlist offer expired',
+      message: 'Your waitlist seat offer expired before it was accepted.',
+    } });
+    releasedShowtimes.add(offer.waitlistEntry.showtimeId);
+  }
+  // Unmatched requests are retained as history without sending an offer notification.
+  await tx.waitlistEntry.updateMany({
+    where: { ...scope, status: 'WAITING', showtime: unavailable }, data: { status: 'EXPIRED' },
+  });
+  return releasedShowtimes;
 }
 
 /**
@@ -22,12 +52,16 @@ async function matchWaitlistForShowtime(clientOrTx, showtimeId, options = {}) {
       : DEFAULT_OFFER_TTL_MS;
 
   const runMatching = async (tx) => {
+    const now = new Date();
+    await expireWaitlistEntries(tx, now, showtimeId);
     const showtime = await tx.showtime.findUnique({
       where: { id: showtimeId },
-      select: { id: true, hallId: true, status: true },
+      select: { id: true, hallId: true, status: true, startTime: true,
+        hall: { select: { isActive: true, name: true } }, movie: { select: { status: true, title: true } } },
     });
 
-    if (!showtime || showtime.status !== 'SCHEDULED') {
+    if (!showtime || showtime.status !== 'SCHEDULED' || showtime.startTime <= now ||
+        !showtime.hall.isActive || showtime.movie.status !== 'NOW_SHOWING') {
       return { matchedCount: 0, offers: [] };
     }
 
@@ -60,7 +94,7 @@ async function matchWaitlistForShowtime(clientOrTx, showtimeId, options = {}) {
       return { matchedCount: 0, offers: [] };
     }
 
-    const expiresAt = new Date(Date.now() + offerTtlMs);
+    const expiresAt = new Date(Math.min(now.getTime() + offerTtlMs, showtime.startTime.getTime()));
     const createdOffers = [];
 
     for (const entry of waitingEntries) {
@@ -72,6 +106,9 @@ async function matchWaitlistForShowtime(clientOrTx, showtimeId, options = {}) {
       if (chosenSeats.length < entry.seatCount) {
         continue;
       }
+
+      const claimed = await tx.waitlistEntry.updateMany({ where: { id: entry.id, status: 'WAITING' }, data: { status: 'OFFERED' } });
+      if (!claimed.count) continue;
 
       const chosenIds = new Set(chosenSeats.map((s) => s.id));
       for (let i = availableSeats.length - 1; i >= 0; i -= 1) {
@@ -98,17 +135,12 @@ async function matchWaitlistForShowtime(clientOrTx, showtimeId, options = {}) {
         })),
       });
 
-      await tx.waitlistEntry.update({
-        where: { id: entry.id },
-        data: { status: 'OFFERED' },
-      });
-
       await tx.notification.create({
         data: {
           userId: entry.userId,
           type: 'WAITLIST_OFFER',
           title: 'Waitlist Seat Offer Available',
-          message: `We reserved ${chosenSeats.length} seat(s) for your waitlist request. Respond before ${expiresAt.toISOString()}.`,
+          message: `Seats ${chosenSeats.map(seat => seat.rowLabel + seat.seatNumber).join(', ')} are available for ${showtime.movie.title} in ${showtime.hall.name}, ${cairoTime.format(showtime.startTime)}. Accept before ${cairoTime.format(expiresAt)} (Cairo time).`,
           isRead: false,
         },
       });
@@ -139,21 +171,23 @@ async function matchWaitlistForShowtime(clientOrTx, showtimeId, options = {}) {
 }
 
 function pickSeatsForEntry(availableSeats, seatCount, preferredSeatType) {
-  if (!preferredSeatType) {
-    return availableSeats.slice(0, seatCount);
+  if (seatCount < 1) return [];
+  const ordered = [...availableSeats].sort((a, b) => a.rowLabel.localeCompare(b.rowLabel) || a.seatNumber - b.seatNumber);
+  let best = [];
+  let bestPreference = -1;
+  for (let i = 0; i <= ordered.length - seatCount; i++) {
+    const group = ordered.slice(i, i + seatCount);
+    if (!group.every((seat, index) => seat.rowLabel === group[0].rowLabel && seat.seatNumber === group[0].seatNumber + index)) continue;
+    const preference = group.filter(seat => seat.type === preferredSeatType).length;
+    if (preference > bestPreference) { best = group; bestPreference = preference; }
+    if (!preferredSeatType || bestPreference === seatCount) break;
   }
-
-  const preferred = availableSeats.filter((s) => s.type === preferredSeatType);
-  if (preferred.length >= seatCount) {
-    return preferred.slice(0, seatCount);
-  }
-
-  const fallback = availableSeats.filter((s) => s.type !== preferredSeatType);
-  return [...preferred, ...fallback].slice(0, seatCount);
+  return best;
 }
 
 module.exports = {
   matchWaitlistForShowtime,
   pickSeatsForEntry,
+  expireWaitlistEntries,
   DEFAULT_OFFER_TTL_MS,
 };

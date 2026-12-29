@@ -27,17 +27,8 @@ export default function LoginForm({ onLogin }) {
         return;
       }
 
-      const accountResponse = await fetch("/api/auth/me", {
-        headers: { Authorization: `Bearer ${data.token}` },
-      });
-      const account = await accountResponse.json();
-
-      if (!accountResponse.ok) {
-        setMessage(account.message || "Could not load your account.");
-        return;
-      }
-
-      onLogin({ token: data.token, user: account.user });
+      // Login already verifies the credentials and returns the current user.
+      onLogin({ token: data.token, user: data.user });
     } catch {
       setMessage("Could not reach the login service. Try again.");
     } finally {

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import StatusBadge from "../components/StatusBadge";
+import { useDialog } from "../components/dialogContext";
+import { confirmScreeningCancellation, reviewScreeningCancellation } from "./confirmScreeningCancellation";
 
 const API_URL = "/api/admin/halls";
 
@@ -16,6 +18,7 @@ const EMPTY_BULK_FORM = {
 };
 
 export default function HallManagement({ token }) {
+  const showDialog = useDialog();
   const [halls, setHalls] = useState([]);
   const [hallName, setHallName] = useState("");
   const [editingHallId, setEditingHallId] = useState(null);
@@ -156,15 +159,32 @@ export default function HallManagement({ token }) {
     setMessage("");
   }
 
+  async function duplicateHall(hall) {
+    const name = await showDialog({ title: "Duplicate hall", message: "The new hall will have a copy of the seating layout.", input: { label: "New hall name", defaultValue: `${hall.name} Copy` }, confirmLabel: "Duplicate hall" });
+    if (!name?.trim()) return;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const data = await apiRequest(`${API_URL}/${hall.id}/duplicate`, { method: "POST", body: JSON.stringify({ name: name.trim() }) });
+      await loadHalls();
+      chooseHall(data.hall.id);
+      setMessage("Hall duplicated successfully.");
+    } catch (error) { setError(error.message); }
+    finally { setSaving(false); }
+  }
+
   async function handleHallStatus(hall) {
     try {
       setSaving(true);
       setError("");
       setMessage("");
+      const confirmation = hall.isActive ? await confirmScreeningCancellation(apiRequest, showDialog, `${API_URL}/${hall.id}/cancellation-impact`, { title: `Deactivate ${hall.name}?`, action: "Deactivate hall", emptyMessage: "This hall will be unavailable for new screenings until reactivated." }) : {};
+      if (!confirmation) return;
 
       await apiRequest(`${API_URL}/${hall.id}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ isActive: !hall.isActive }),
+        body: JSON.stringify({ isActive: !hall.isActive, ...confirmation }),
       });
 
       setMessage("Hall status updated successfully.");
@@ -295,19 +315,21 @@ export default function HallManagement({ token }) {
   }
 
   async function handleResetHallSeats(hall) {
-    const confirmed = window.confirm(
-      `Are you sure you want to remove all seats from "${hall.name}"? This cannot be undone.`,
-    );
-
-    if (!confirmed) return;
-
     try {
       setSaving(true);
       setError("");
       setMessage("");
 
+      const impact = await apiRequest(`${API_URL}/${hall.id}/seats/reset-impact`);
+      const warning = impact.linkedSeats > 0
+        ? `All ${impact.totalSeats} seats will be removed from the active layout. Unused seats will be deleted and seats still linked to booking history will be retained as inactive.`
+        : `All ${impact.totalSeats} seats in ${hall.name} will be permanently removed.`;
+      const confirmation = await reviewScreeningCancellation(showDialog, impact.screenings, { title: `Reset ${hall.name} seating?`, action: "Reset seats", emptyMessage: `${warning} This cannot be undone.`, warning, requireReason: impact.linkedSeats > 0 });
+      if (!confirmation) return;
+
       const data = await apiRequest(`${API_URL}/${hall.id}/seats`, {
         method: "DELETE",
+        body: JSON.stringify({ ...confirmation, expectedSeatCount: impact.totalSeats, expectedLinkedSeats: impact.linkedSeats }),
       });
 
       setMessage(data.message);
@@ -401,6 +423,7 @@ export default function HallManagement({ token }) {
           <section className="hall-panel" aria-labelledby="hall-heading">
             <header className="hall-heading">
               <h2 id="hall-heading">{hall.name}</h2>
+              <button type="button" disabled={saving} onClick={() => duplicateHall(hall)}>Duplicate hall</button>
               <p className="hall-heading-meta"><StatusBadge status={hall.isActive ? "Active" : "Inactive"} />
                 <span>{activeSeats} of {hall.seats.length} seats active</span>
               </p>
@@ -560,7 +583,7 @@ export default function HallManagement({ token }) {
                   </button>
                 </div>
                 <div className="hall-setting">
-                  <div><h4>Seating reset</h4><p>Permanently removes every seat in this hall.</p></div>
+                  <div><h4>Emergency seating reset</h4><p>Use only when replacing the entire seating layout. Requires confirmation and review of affected screenings.</p></div>
                   <button type="button" className="admin-danger" onClick={() => handleResetHallSeats(hall)}
                     disabled={saving || hall.seats.length === 0}>Reset seats</button>
                 </div>

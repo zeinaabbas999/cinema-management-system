@@ -2,6 +2,7 @@ const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
 const { verifyPassword } = require("./password");
+const { expireBookingHolds } = require("./bookingHolds");
 
 const account = Router();
 const profileFields = { id: true, name: true, email: true, role: true };
@@ -81,7 +82,12 @@ account.get("/bookings", async (req, res) => {
 
   try {
     const pageNumber = Number(page);
-    const where = { userId: req.user.id };
+    const now = new Date();
+    await prisma.$transaction(tx => expireBookingHolds(tx, { userId: req.user.id }, now));
+    const where = { userId: req.user.id, OR: [
+      { status: { in: ["CONFIRMED", "CANCELLED"] } },
+      { status: "PENDING", holdExpiresAt: { gt: now } },
+    ] };
     const [total, bookings] = await prisma.$transaction([
       prisma.booking.count({ where }),
       prisma.booking.findMany({
@@ -94,6 +100,8 @@ account.get("/bookings", async (req, res) => {
           status: true,
           totalAmount: true,
           holdExpiresAt: true,
+          payments: { where: { status: { in: ["PENDING", "SUCCESS"] } }, select: { status: true } },
+          snackOrder: { select: { totalAmount: true } },
           showtime: {
             select: {
               startTime: true,
@@ -104,14 +112,19 @@ account.get("/bookings", async (req, res) => {
           },
           bookingSeats: {
             orderBy: [{ seat: { rowLabel: "asc" } }, { seat: { seatNumber: "asc" } }],
-            select: { seat: { select: { rowLabel: true, seatNumber: true } } },
+            select: { priceAtBooking: true, seat: { select: { rowLabel: true, seatNumber: true } } },
           },
         },
       }),
     ], { isolationLevel: "RepeatableRead" });
 
     return res.json({
-      bookings: bookings.map((booking) => ({ ...booking, totalAmount: booking.totalAmount.toFixed(2) })),
+      bookings: bookings.map(({ snackOrder, bookingSeats, payments, ...booking }) => {
+        const totalAmount = booking.status === "PENDING" && bookingSeats.length
+          ? bookingSeats.reduce((total, seat) => total.plus(seat.priceAtBooking), booking.totalAmount.mul(0)).plus(snackOrder?.totalAmount ?? 0)
+          : booking.totalAmount;
+        return { ...booking, paymentBlocksRelease: booking.status === "PENDING" && payments.length > 0, totalAmount: totalAmount.toFixed(2), bookingSeats: bookingSeats.map(({ seat }) => ({ seat })) };
+      }),
       total, page: pageNumber, pageSize,
     });
   } catch (error) {

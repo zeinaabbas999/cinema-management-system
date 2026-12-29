@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
+import "./AdminRefinements.css";
 
 const money = new Intl.NumberFormat("en-EG", { style: "currency", currency: "EGP" });
 const time = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
@@ -57,10 +58,10 @@ function DashboardContent({ data, onNavigate }) {
       <button type="button" onClick={() => onNavigate?.("showtimes")}>View schedule</button>
     </div>
     {!showtimes.length ? <p>No showtimes today.</p> : <TableRegion label="Today's showtimes"><table><thead><tr>
-      <th scope="col">Movie</th><th scope="col">Hall</th><th scope="col">Time</th><th scope="col">Seats</th><th scope="col">Occupancy</th>
+      <th scope="col">Movie</th><th scope="col">Hall</th><th scope="col">Time</th><th scope="col">Status</th><th scope="col">Seats</th><th scope="col">Occupancy</th>
     </tr></thead><tbody>{showtimes.map(s => <tr key={s.id}>
-      <td>{s.movie}</td><td>{s.hall}</td><td>{time.format(new Date(s.startTime))}</td><td>{s.booked}/{s.capacity}</td>
-      <td><progress value={s.occupancy} max="100" aria-label={s.hall + " occupancy"} /> {s.occupancy}%</td>
+      <td>{s.movie}</td><td>{s.hall}</td><td>{time.format(new Date(s.startTime))}</td><td><StatusBadge status={s.status} /></td><td>{s.status === "CANCELLED" ? "—" : `${s.booked}/${s.capacity}`}</td>
+      <td>{s.status === "CANCELLED" ? "—" : <><progress value={s.occupancy} max="100" aria-label={s.hall + " occupancy"} /> {s.occupancy}%</>}</td>
     </tr>)}</tbody></table></TableRegion>}
     </section>
     <section className="admin-panel">

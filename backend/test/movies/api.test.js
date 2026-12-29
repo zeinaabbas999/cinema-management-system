@@ -112,9 +112,31 @@ test("public movie browsing API", {
   });
 
   await t.test("returns 404 for unknown and non-public movies", async () => {
-    for (const id of [randomUUID(), archived.id, coming.id]) {
+    for (const id of [randomUUID(), archived.id]) {
       const response = await fetch(endpoint + "/" + id);
       assert.equal(response.status, 404);
     }
+  });
+
+  await t.test("lists coming-soon movies without exposing bookable screenings until published", async () => {
+    const screening = await createShowtime(coming, openHall, 72, "SCHEDULED");
+    const upcoming = await fetch(endpoint + "?status=COMING_SOON");
+    assert.equal(upcoming.status, 200);
+    const fixtures = (await upcoming.json()).movies.filter(movie => movieIds.includes(movie.id));
+    assert.deepEqual(fixtures.map(movie => movie.id), [coming.id]);
+    assert.equal(fixtures[0].status, "COMING_SOON");
+    assert.deepEqual(fixtures[0].showDates, []);
+    const details = await fetch(endpoint + "/" + coming.id);
+    assert.equal(details.status, 200);
+    assert.deepEqual((await details.json()).movie.showtimes, []);
+    const seatMap = endpoint.replace("/api/movies", `/api/bookings/showtimes/${screening.id}/seats`);
+    assert.equal((await fetch(seatMap)).status, 404);
+    assert.equal((await fetch(endpoint + "?status=ARCHIVED")).status, 400);
+    await prisma.movie.update({ where: { id: coming.id }, data: { status: "NOW_SHOWING" } });
+    const published = (await (await fetch(endpoint)).json()).movies.find(movie => movie.id === coming.id);
+    assert.equal(published.status, "NOW_SHOWING");
+    assert.equal(published.showDates.length, 1);
+    assert.deepEqual((await (await fetch(endpoint + "/" + coming.id)).json()).movie.showtimes.map(s => s.id), [screening.id]);
+    assert.equal((await fetch(seatMap)).status, 200);
   });
 });

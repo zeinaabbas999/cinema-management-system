@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
+import { useDialog } from "../components/dialogContext";
 
 const EMPTY_FORM = {
   name: "",
@@ -23,11 +24,14 @@ const ORDER_STATUSES = [
 ];
 
 export default function AdminSnackManagement({ token }) {
+  const showDialog = useDialog();
   const [snacks, setSnacks] = useState([]);
   const [orders, setOrders] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
+  const [imageFile, setImageFile] = useState(null);
   const editorInput = useRef(null);
+  const imageInput = useRef(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -98,6 +102,8 @@ export default function AdminSnackManagement({ token }) {
   function resetForm() {
     setForm(EMPTY_FORM);
     setEditingId(null);
+    setImageFile(null);
+    if (imageInput.current) imageInput.current.value = "";
   }
 
   async function handleSubmit(event) {
@@ -127,6 +133,20 @@ export default function AdminSnackManagement({ token }) {
     try {
       setSaving(true);
 
+      if (imageFile) {
+        const body = new FormData();
+        body.append("image", imageFile);
+        const response = await fetch(`${API_URL}/upload-image`, {
+          method: "POST", headers: { Authorization: `Bearer ${token}` }, body,
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || "Could not upload the snack image.");
+        snackData.imageUrl = data.imageUrl;
+        setForm(current => ({ ...current, imageUrl: data.imageUrl }));
+        setImageFile(null);
+        if (imageInput.current) imageInput.current.value = "";
+      }
+
       if (editingId) {
         await apiRequest(`${API_URL}/${editingId}`, {
           method: "PATCH",
@@ -155,6 +175,8 @@ export default function AdminSnackManagement({ token }) {
   function handleEdit(snack) {
     editorInput.current?.focus();
     setEditingId(snack.id);
+    setImageFile(null);
+    if (imageInput.current) imageInput.current.value = "";
 
     setForm({
       name: snack.name ?? "",
@@ -171,7 +193,7 @@ export default function AdminSnackManagement({ token }) {
   }
 
   async function handleDelete(snack) {
-    if (!window.confirm(`Delete "${snack.name}"? This cannot be undone.`)) {
+    if (!await showDialog({ title: "Delete snack?", message: `Delete ${snack.name}? This cannot be undone.`, confirmLabel: "Delete snack" })) {
       return;
     }
 
@@ -245,14 +267,10 @@ export default function AdminSnackManagement({ token }) {
             />
           </div>
           <div className="admin-editor-field admin-editor-field-wide">
-            <label htmlFor="imageUrl">Image URL</label>
-            <input
-              id="imageUrl"
-              name="imageUrl"
-              type="url"
-              value={form.imageUrl}
-              onChange={handleChange}
-            />
+            <label htmlFor="snackImage">Snack image</label>
+            <input id="snackImage" ref={imageInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif"
+              disabled={saving} onChange={event => setImageFile(event.target.files?.[0] ?? null)} />
+            {form.imageUrl && !imageFile && <img src={form.imageUrl} alt="Current snack image" width="80" />}
           </div>
           <div className="admin-editor-field">
             <label htmlFor="price">Price *</label>

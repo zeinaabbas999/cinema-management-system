@@ -2,6 +2,12 @@ import { useEffect, useId, useState } from "react";
 import BookingCancelButton from "../BookingCancelButton";
 import { TicketGrid } from "../ETickets";
 import StatusBadge from "../components/StatusBadge";
+import NotificationsSection from "./NotificationsSection";
+import WaitlistPanel from "../WaitlistPanel";
+import ReservationCountdown from "../components/ReservationCountdown";
+import { useReservationSeconds } from "../components/useReservationSeconds";
+import ReleaseReservationButton from "../components/ReleaseReservationButton";
+import "./CustomerAccount.css";
 
 const showtimeFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo",
@@ -40,12 +46,12 @@ function useAccountData(token, path) {
   };
 }
 
-export default function CustomerAccount({ token, onProfileUpdated }) {
+export default function CustomerAccount({ token, onProfileUpdated, onOpenCheckout }) {
   if (!token) return <p>Sign in to view your account and bookings.</p>;
-  return <AccountContent key={token} token={token} onProfileUpdated={onProfileUpdated} />;
+  return <AccountContent key={token} token={token} onProfileUpdated={onProfileUpdated} onOpenCheckout={onOpenCheckout} />;
 }
 
-function AccountContent({ token, onProfileUpdated }) {
+function AccountContent({ token, onProfileUpdated, onOpenCheckout }) {
   const [view, setView] = useState("details");
 
   return (
@@ -56,10 +62,16 @@ function AccountContent({ token, onProfileUpdated }) {
           onClick={() => setView("details")}>Account Details</button>
         <button type="button" aria-current={view === "bookings" ? "page" : undefined}
           onClick={() => setView("bookings")}>My Bookings</button>
+        <button type="button" aria-current={view === "notifications" ? "page" : undefined}
+          onClick={() => setView("notifications")}>Notifications</button>
+        <button type="button" aria-current={view === "waitlist" ? "page" : undefined}
+          onClick={() => setView("waitlist")}>Waitlist</button>
       </nav>
       {view === "details" ? (
         <AccountDetails token={token} onProfileUpdated={onProfileUpdated} />
-      ) : <MyBookings token={token} />}
+      ) : view === "bookings" ? <MyBookings token={token} onOpenCheckout={onOpenCheckout} /> : view === "notifications" ? (
+        <NotificationsSection token={token} onOpenWaitlist={() => setView("waitlist")} />
+      ) : <WaitlistPanel token={token} onUpdated={result => { if (result.bookingId) onOpenCheckout(result.bookingId); }} />}
     </section>
   );
 }
@@ -161,7 +173,7 @@ function ProfileEditor({ user, token, onProfileUpdated }) {
   );
 }
 
-function MyBookings({ token }) {
+function MyBookings({ token, onOpenCheckout }) {
   const [page, setPage] = useState(1);
   const [message, setMessage] = useState("");
   const { result, retry } = useAccountData(token, "/bookings?page=" + page);
@@ -193,7 +205,9 @@ function MyBookings({ token }) {
                       <dt>Total</dt><dd>{money.format(Number(booking.totalAmount))}</dd>
                     </dl>
                     {booking.status === "CONFIRMED" && <BookingTickets bookingId={booking.id} token={token} />}
-                    {["PENDING", "CONFIRMED"].includes(booking.status) && booking.showtime.status === "SCHEDULED" && (
+                    {booking.status === "PENDING" && <PendingBookingActions booking={booking} token={token}
+                      onOpenCheckout={onOpenCheckout} onChanged={retry} />}
+                    {booking.status === "CONFIRMED" && booking.showtime.status === "SCHEDULED" && (
                       <BookingCancelButton
                         booking={booking}
                         token={token}
@@ -208,7 +222,7 @@ function MyBookings({ token }) {
               ))}
             </ul>
           ) : <p>{page === 1 ? "You have no bookings yet." : "No bookings on this page."}</p>}
-          {data.total > data.pageSize && (
+          {(data.total > data.pageSize || page > 1) && (
             <nav className="customer-actions" aria-label="Booking pages">
               <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
               <span> Page {page} </span>
@@ -220,6 +234,22 @@ function MyBookings({ token }) {
       )}
     </section>
   );
+}
+
+function PendingBookingActions({ booking, token, onOpenCheckout, onChanged }) {
+  const seconds = useReservationSeconds(booking.holdExpiresAt);
+  useEffect(() => {
+    if (seconds !== 0) return;
+    const timer = setTimeout(onChanged, 0);
+    return () => clearTimeout(timer);
+  }, [seconds, onChanged]);
+  return <>
+    <ReservationCountdown seconds={seconds} />
+    {seconds > 0 && <div className="customer-actions">
+      <button type="button" onClick={() => onOpenCheckout(booking.id)}>Continue to checkout</button>
+      <ReleaseReservationButton bookingId={booking.id} token={token} onReleased={onChanged} disabled={booking.paymentBlocksRelease} />
+    </div>}
+  </>;
 }
 
 function BookingTickets({ bookingId, token }) {

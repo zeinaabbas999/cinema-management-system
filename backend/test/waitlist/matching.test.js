@@ -3,6 +3,21 @@ const { randomUUID } = require("node:crypto");
 const { once } = require("node:events");
 const test = require("node:test");
 const jwt = require("jsonwebtoken");
+const { pickSeatsForEntry } = require("../../waitlistMatching");
+
+test("waitlist groups require consecutive seat numbers in the same row", () => {
+  const seats = [
+    { rowLabel: "A", seatNumber: 1, type: "STANDARD" },
+    { rowLabel: "A", seatNumber: 3, type: "PREMIUM" },
+    { rowLabel: "B", seatNumber: 1, type: "STANDARD" },
+    { rowLabel: "B", seatNumber: 2, type: "PREMIUM" },
+    { rowLabel: "B", seatNumber: 3, type: "PREMIUM" },
+  ];
+  assert.deepEqual(pickSeatsForEntry(seats.slice(0, 2), 2), []);
+  assert.deepEqual(pickSeatsForEntry(seats, 2, "PREMIUM"), seats.slice(3));
+  assert.deepEqual(pickSeatsForEntry(seats, 3), seats.slice(2));
+  assert.deepEqual(pickSeatsForEntry(seats, 4), []);
+});
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -249,6 +264,8 @@ test(
       where: { userId: { in: createdUserIds }, type: "WAITLIST_OFFER" },
     });
     assert.equal(notifications.length, 2);
+    assert.ok(notifications.every(notification => notification.message.includes(movie.title) && notification.message.includes(hall.name)));
+    assert.ok(notifications.every(notification => /^Seats \w+\d+/.test(notification.message)));
   }
 );
 

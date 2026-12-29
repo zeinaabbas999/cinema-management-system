@@ -1,0 +1,15 @@
+.account-nav + .waitlist {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.customer-layout .account-page .customer-card-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+}
+
+.customer-layout .customer-card-list > li {
+  width: 100%;
+  max-width: 38rem;
+  min-width: 0;
+}

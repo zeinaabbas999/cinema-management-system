@@ -17,7 +17,7 @@ test("customer authentication API", {
   const prisma = require("../../db");
   const server = app.listen(0, "127.0.0.1");
   const email = "auth-test-" + randomUUID() + "@example.com";
-  const password = "Cinema test password";
+  const password = "CncTest8";
   let user;
 
   t.after(async () => {
@@ -54,7 +54,7 @@ test("customer authentication API", {
 
   await t.test("rejects invalid registration input and normalizes valid registration", async () => {
     const invalid = await request("/register", {
-      body: { name: "Tester", email, password: "short" },
+      body: { name: "Tester", email, password: "Seven12" },
     });
     assert.equal(invalid.status, 400);
 
@@ -82,6 +82,8 @@ test("customer authentication API", {
     assert.deepEqual(login.data.user, user);
     const { token } = login.data;
     assert.equal(typeof token, "string");
+    const claims = jwt.verify(token, secret);
+    assert.equal(claims.exp - claims.iat, 60 * 60);
     assert.deepEqual(await request("/me", { token }), { status: 200, data: { user } });
     assert.equal((await request("/me")).status, 401);
     const invalidToken = jwt.sign({}, "another signing key", { subject: user.id });
@@ -95,5 +97,10 @@ test("customer authentication API", {
     await prisma.user.update({ where: { id: user.id }, data: { isActive: false } });
     assert.equal((await request("/me", { token })).status, 401);
     assert.equal((await request("/login", { body: { email, password } })).status, 401);
+  });
+  await t.test("limits repeated invalid logins", async () => {
+    const missing = "missing-" + randomUUID() + "@example.test";
+    for (let i = 0; i < 10; i++) assert.equal((await request("/login", { body: { email: missing, password } })).status, 401);
+    assert.equal((await request("/login", { body: { email: missing, password } })).status, 429);
   });
 });

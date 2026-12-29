@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
+import { toCairoDateTime, fromCairoDateTime, cairoShowtimeFormat } from "./cairoShowtime";
+import { useDialog } from "../components/dialogContext";
 
 const API_URL = "/api/admin/showtimes";
 
@@ -11,13 +13,8 @@ const EMPTY_FORM = {
   basePrice: "",
 };
 
-function toLocalDateTime(value) {
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
-}
-
-export default function ShowtimeScheduling({ token }) {
+export default function ShowtimeScheduling({ token, onNavigate }) {
+  const showDialog = useDialog();
   const [showtimes, setShowtimes] = useState([]);
   const [movies, setMovies] = useState([]);
   const [halls, setHalls] = useState([]);
@@ -108,6 +105,7 @@ export default function ShowtimeScheduling({ token }) {
 
       const showtimeData = {
         ...form,
+        startTime: fromCairoDateTime(form.startTime),
         basePrice: Number(form.basePrice),
       };
 
@@ -143,13 +141,28 @@ export default function ShowtimeScheduling({ token }) {
     setForm({
       movieId: showtime.movieId,
       hallId: showtime.hallId,
-      startTime: toLocalDateTime(showtime.startTime),
+      startTime: toCairoDateTime(showtime.startTime),
       basePrice: String(showtime.basePrice),
     });
 
     setError("");
     setMessage("");
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function cancelShowtime(showtime) {
+    const count = showtime._count?.bookings ?? 0;
+    const waitlist = showtime._count?.waitlist ?? 0;
+    const reason = await showDialog({ title: `Deactivate ${showtime.movie.title}?`, message: `This will affect up to ${count} booking(s) and ${waitlist} waitlist request(s). Seats will be released and customers notified. Successful Paymob Test payments must be reviewed for refund.`, input: { label: "Cancellation reason (visible to customers)", multiline: true }, confirmLabel: "Deactivate showtime", cancelLabel: "Keep showtime" });
+    if (!reason) return;
+    setSaving(true); setError(""); setMessage("");
+    try {
+      const data = await apiRequest(`${API_URL}/${showtime.id}/cancel`, { method: "POST", body: JSON.stringify({ reason: reason.trim(), confirmed: true }) });
+      if (editingId === showtime.id) resetForm();
+      await loadData();
+      setMessage(data.message);
+    } catch (error) { setError(error.message); }
+    finally { setSaving(false); }
   }
 
   if (loading) {
@@ -205,7 +218,7 @@ export default function ShowtimeScheduling({ token }) {
             </select>
           </div>
           <div className="admin-editor-field">
-            <label htmlFor="startTime">Start Time *</label>
+            <label htmlFor="startTime">Start Time (Cairo) *</label>
             <input
               id="startTime"
               name="startTime"
@@ -257,8 +270,8 @@ export default function ShowtimeScheduling({ token }) {
               <tr>
                 <th>Movie</th>
                 <th>Hall</th>
-                <th>Start Time</th>
-                <th>End Time</th>
+                <th>Start Time (Cairo)</th>
+                <th>End Time (Cairo)</th>
                 <th>Ticket Price</th>
                 <th>Status</th>
                 <th>Actions</th>
@@ -270,19 +283,26 @@ export default function ShowtimeScheduling({ token }) {
                 <tr key={showtime.id}>
                   <td>{showtime.movie.title}</td>
                   <td>{showtime.hall.name}</td>
-                  <td>{new Date(showtime.startTime).toLocaleString()}</td>
-                  <td>{new Date(showtime.endTime).toLocaleString()}</td>
+                  <td>{cairoShowtimeFormat.format(new Date(showtime.startTime))}</td>
+                  <td>{cairoShowtimeFormat.format(new Date(showtime.endTime))}</td>
                   <td className="table-amount">{Number(showtime.basePrice).toFixed(2)}</td>
                   <td><StatusBadge status={showtime.status} /></td>
                   <td>
-                    {showtime.status === "SCHEDULED" && (
+                    <div className="admin-actions">
+                      <button type="button" disabled={saving} onClick={() => onNavigate?.("bookings?showtime=" + encodeURIComponent(showtime.id))}>View bookings</button>
+                    {showtime.status === "SCHEDULED" && new Date(showtime.endTime) > new Date() && (
+                      <>
                       <button
                         type="button"
+                        disabled={saving}
                         onClick={() => handleEdit(showtime)}
                       >
                         Edit
                       </button>
+                      <button type="button" className="admin-danger" disabled={saving} onClick={() => cancelShowtime(showtime)}>Deactivate</button>
+                      </>
                     )}
+                    </div>
                   </td>
                 </tr>
               ))}

@@ -280,6 +280,33 @@ test(
       assert.equal(response.status, 409);
     });
 
+    await t.test("simultaneous overlapping requests return one success and one clear conflict", async () => {
+      const movie = await createMovie();
+      const otherMovie = await createMovie();
+      const hall = await createHall();
+      const start = Date.now() + 96 * 60 * 60 * 1000;
+      const results = await Promise.all([movie, otherMovie].map((item, i) => adminRequest("/", {
+        method: "POST", body: JSON.stringify({ movieId: item.id, hallId: hall.id, startTime: new Date(start + i * 30 * 60 * 1000).toISOString(), basePrice: 100 }),
+      })));
+      const bodies = await Promise.all(results.map(response => response.json()));
+      for (const body of bodies) if (body.showtime) showtimeIds.push(body.showtime.id);
+      assert.deepEqual(results.map(response => response.status).sort(), [201, 409]);
+      assert.match(bodies.find(body => body.message).message, /hall|conflict/i);
+      assert.equal(await prisma.showtime.count({ where: { hallId: hall.id } }), 1);
+    });
+
+    await t.test("the same movie can screen simultaneously in different halls", async () => {
+      const movie = await createMovie();
+      const halls = [await createHall(), await createHall()];
+      const startTime = new Date(Date.now() + 120 * 60 * 60 * 1000).toISOString();
+      const responses = await Promise.all(halls.map(hall => adminRequest("/", {
+        method: "POST", body: JSON.stringify({ movieId: movie.id, hallId: hall.id, startTime, basePrice: 100 }),
+      })));
+      const data = await Promise.all(responses.map(response => response.json()));
+      for (const body of data) if (body.showtime) showtimeIds.push(body.showtime.id);
+      assert.deepEqual(responses.map(response => response.status), [201, 201]);
+    });
+
     await t.test("allows editing a showtime ticket price", async () => {
       const movie = await createMovie();
       const hall = await createHall();
@@ -308,6 +335,40 @@ test(
 
       const data = await response.json();
       assert.ok(Array.isArray(data.showtimes));
+    });
+    await t.test("administrator cancellation preserves history, releases seats and flags paid bookings", async () => {
+      const movie = await createMovie();
+      const hall = await createHall();
+      const showtime = await createShowtime(movie.id, hall.id, new Date(Date.now() + 86400000));
+      const customer = await prisma.user.create({ data: { name: "Test customer", email: `${randomUUID()}@test.local`, passwordHash: "unused" } });
+      const seat = await prisma.seat.create({ data: { hallId: hall.id, rowLabel: "A", seatNumber: 1 } });
+      const booking = await prisma.booking.create({ data: { userId: customer.id, showtimeId: showtime.id, status: "CONFIRMED", totalAmount: 100, bookingSeats: { create: { seatId: seat.id, priceAtBooking: 100 } }, allocations: { create: { showtimeId: showtime.id, seatId: seat.id, status: "CONFIRMED" } }, payments: { create: { method: "PAYMOB_CARD", amount: 100, status: "SUCCESS", paymobTransactionId: randomUUID() } } } });
+      await prisma.waitlistEntry.create({ data: { userId: customer.id, showtimeId: showtime.id, seatCount: 1 } });
+      try {
+        const path = `/${showtime.id}/cancel`;
+        const body = JSON.stringify({ reason: "Equipment unavailable", confirmed: true });
+        assert.equal((await request(path, { method: "POST", body, headers: { Authorization: `Bearer ${staffToken}` } })).status, 403);
+        assert.equal((await adminRequest(path, { method: "POST", body: JSON.stringify({ reason: "Equipment unavailable" }) })).status, 400);
+        assert.equal((await adminRequest(path, { method: "POST", body })).status, 200);
+        assert.equal((await prisma.showtime.findUnique({ where: { id: showtime.id } })).status, "CANCELLED");
+        assert.equal((await prisma.booking.findUnique({ where: { id: booking.id } })).status, "CANCELLED");
+        assert.equal(await prisma.seatAllocation.count({ where: { showtimeId: showtime.id } }), 0);
+        assert.equal(await prisma.payment.count({ where: { bookingId: booking.id, status: "SUCCESS" } }), 1);
+        assert.equal(await prisma.waitlistEntry.count({ where: { showtimeId: showtime.id, status: "CANCELLED" } }), 1);
+        const notice = await prisma.notification.findFirst({ where: { userId: customer.id, title: "Showtime cancelled" } });
+        assert.match(notice.message, /A1.*Equipment unavailable.*refund/);
+        assert.equal((await adminRequest(path, { method: "POST", body })).status, 409);
+      } finally {
+        await prisma.auditLog.deleteMany({ where: { entityId: showtime.id } });
+        await prisma.notification.deleteMany({ where: { userId: customer.id } });
+        await prisma.waitlistEntry.deleteMany({ where: { showtimeId: showtime.id } });
+        await prisma.payment.deleteMany({ where: { bookingId: booking.id } });
+        await prisma.seatAllocation.deleteMany({ where: { bookingId: booking.id } });
+        await prisma.bookingSeat.deleteMany({ where: { bookingId: booking.id } });
+        await prisma.booking.delete({ where: { id: booking.id } });
+        await prisma.seat.delete({ where: { id: seat.id } });
+        await prisma.user.delete({ where: { id: customer.id } });
+      }
     });
   }
 );

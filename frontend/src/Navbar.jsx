@@ -1,8 +1,5 @@
-const pages = [
-  ["/", "Home"],
-  ["/movies", "Movies"],
-  ["/snacks", "Snacks & Drinks"],
-];
+import { useEffect, useId, useRef, useState } from "react";
+import "./Navbar.css";
 
 export function NavLink({ to, onNavigate, ...props }) {
   function follow(event) {
@@ -13,6 +10,36 @@ export function NavLink({ to, onNavigate, ...props }) {
   }
 
   return <a href={to} onClick={follow} {...props} />;
+}
+
+function MovieNavigation({ path, onNavigate }) {
+  const [open, setOpen] = useState(false);
+  const menuId = useId();
+  const wrapper = useRef(null);
+  const trigger = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    function closeOutside(event) { if (!wrapper.current?.contains(event.target)) setOpen(false); }
+    function closeOnEscape(event) { if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); } }
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open]);
+
+  function follow(to) { setOpen(false); onNavigate(to); }
+  const active = path === "/movies" || path.startsWith("/movies/");
+  return <div ref={wrapper} className="movie-nav-dropdown" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+    <button ref={trigger} type="button" className="movie-nav-trigger" aria-expanded={open} aria-controls={menuId} data-active={active} onClick={() => setOpen(value => !value)}>
+      Movies <span className="movie-nav-chevron" aria-hidden="true" />
+    </button>
+    <div id={menuId} className="movie-nav-options" hidden={!open}>
+      <NavLink to="/movies" onNavigate={onNavigate ? follow : undefined} aria-current={path === "/movies" ? "page" : undefined}>Now showing</NavLink>
+      <NavLink to="/movies/upcoming" onNavigate={onNavigate ? follow : undefined} aria-current={path === "/movies/upcoming" ? "page" : undefined}>Upcoming</NavLink>
+    </div>
+  </div>;
 }
 
 export default function Navbar({
@@ -26,12 +53,9 @@ export default function Navbar({
           <span>Cairo National<br />Cinema</span>
         </NavLink>
         <div className="customer-nav-links">
-          {pages.map(([to, text]) => (
-            <NavLink key={to} to={to} onNavigate={onNavigate}
-              aria-current={path === to || path.startsWith(to + "/") ? "page" : undefined}>
-              {text}
-            </NavLink>
-          ))}
+          <NavLink to="/" onNavigate={onNavigate} aria-current={path === "/" ? "page" : undefined}>Home</NavLink>
+          <MovieNavigation key={path} path={path} onNavigate={onNavigate} />
+          <NavLink to="/snacks" onNavigate={onNavigate} aria-current={path === "/snacks" ? "page" : undefined}>Snacks &amp; Drinks</NavLink>
         </div>
         <div className="customer-nav-actions">
           {user ? (

@@ -1,0 +1,80 @@
+import { expect, test } from "@playwright/test";
+import { fork } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { once } from "node:events";
+
+let fixture, origin, email, staffEmail, password, movieTitle, movieId, showtimeId;
+
+test.beforeAll(async () => {
+  fixture = fork(fileURLToPath(new URL("./fixture.cjs", import.meta.url)));
+  const result = await Promise.race([
+    once(fixture, "message").then(([data]) => data),
+    once(fixture, "exit").then(([code]) => { throw new Error("Browser test fixture exited: " + code); }),
+  ]);
+  ({ origin, email, staffEmail, password, movieTitle, movieId, showtimeId } = result);
+});
+
+test.afterAll(async () => {
+  if (fixture?.connected) {
+    const exit = once(fixture, "exit");
+    fixture.send("cleanup");
+    const [code] = await exit;
+    expect(code).toBe(0);
+  }
+});
+
+async function signIn(page, accountEmail = email) {
+  await page.goto(`${origin}/login`);
+  await page.getByLabel("Email").fill(accountEmail);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+}
+
+test("customer login survives refresh and logout removes the session", async ({ page }) => {
+  await signIn(page);
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+});
+
+test("customer selects, edits and releases a reservation through the browser", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${origin}/movies/${movieId}`);
+  await expect(page.getByRole("heading", { name: movieTitle })).toBeVisible();
+  await page.getByRole("radio").check();
+  await page.getByRole("button", { name: "Book tickets" }).click();
+  await page.getByRole("button", { name: "Seat A1, available" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Booking summary" })).toBeVisible();
+  await expect(page.getByRole("timer")).toBeVisible();
+  await page.getByRole("button", { name: "Edit seats" }).click();
+  await expect(page.getByRole("button", { name: "Seat A1, selected" })).toBeVisible();
+  await page.getByRole("button", { name: "Seat A1, selected" }).click();
+  await page.getByRole("button", { name: "Seat A2, available" }).click();
+  await page.getByRole("button", { name: "Save and return to checkout" }).click();
+  await expect(page.getByRole("button", { name: "Release reservation" })).toBeVisible();
+  await page.getByRole("button", { name: "Release reservation" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Release reservation" }).click();
+  await expect(page).toHaveURL(`${origin}/movies`);
+  await page.goto(`${origin}/showtimes/${showtimeId}/seats?movie=${movieId}`);
+  await expect(page.getByRole("button", { name: "Seat A2, available" })).toBeVisible();
+});
+
+test("staff can create a walk-in cash booking and view printable QR tickets", async ({ page }) => {
+  await signIn(page, staffEmail);
+  await page.getByRole("link", { name: "Admin panel" }).click();
+  await expect(page.getByRole("navigation", { name: "Admin navigation" }).getByRole("link")).toHaveCount(1);
+  await page.getByRole("button", { name: "Create walk-in booking" }).click();
+  await page.goto(`${origin}/movies/${movieId}`);
+  await page.getByRole("radio").check();
+  await page.getByRole("button", { name: "Book tickets" }).click();
+  await page.getByRole("button", { name: "Seat A1, available" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm cash payment" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm cash", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Booking Confirmation" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Ticket QR code for seat A1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Print tickets" })).toBeVisible();
+});

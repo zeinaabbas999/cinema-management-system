@@ -79,6 +79,8 @@ test(
             await prisma.seatAllocation.deleteMany({
               where: { showtimeId: showtime.id },
             });
+            await prisma.bookingSeat.deleteMany({ where: { booking: { showtimeId: showtime.id } } });
+            await prisma.booking.deleteMany({ where: { showtimeId: showtime.id } });
             await prisma.showtime.deleteMany({ where: { id: showtime.id } });
           }
           if (seat?.id) {
@@ -234,6 +236,8 @@ test(
       }
     );
     assert.equal(acceptRes.status, 200);
+    const { bookingId } = await acceptRes.json();
+    assert.ok(bookingId);
 
     const updatedOffer = await prisma.waitlistOffer.findUnique({
       where: { id: offerA.id },
@@ -242,11 +246,20 @@ test(
       where: { id: entryA.id },
     });
     const updatedAlloc = await prisma.seatAllocation.findFirst({
-      where: { waitlistOfferId: offerA.id },
+      where: { bookingId },
     });
     assert.equal(updatedOffer.status, "ACCEPTED");
     assert.equal(updatedEntry.status, "FULFILLED");
     assert.equal(updatedAlloc.status, "HELD");
+    assert.equal(updatedAlloc.waitlistOfferId, null);
+    const checkout = await fetch(`${baseUrl}/api/bookings/${bookingId}/checkout`, {
+      headers: { Authorization: `Bearer ${tokenA}` },
+    });
+    assert.equal(checkout.status, 200);
+    const { booking } = await checkout.json();
+    assert.equal(booking.status, "PENDING");
+    assert.equal(booking.ticketSubtotal, "12.00");
+    assert.deepEqual(booking.seats, ["A1"]);
 
     // Re-accepting already accepted offer -> 400 or 409
     const replayRes = await fetch(
