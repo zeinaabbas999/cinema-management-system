@@ -4,6 +4,7 @@ const multer = require("multer");
 const path = require("node:path");
 const fs = require("node:fs/promises");
 const { randomUUID } = require("node:crypto");
+const { uploadDirectory } = require("./uploadStorage");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
 
@@ -35,7 +36,7 @@ adminSnacks.post("/upload-image", (req, res) => {
       return res.status(400).json({ message: "Select a valid JPG, PNG, WEBP or GIF image." });
     }
     try {
-      const directory = path.join(__dirname, "uploads", "snack-images");
+      const directory = path.join(uploadDirectory, "snack-images");
       const filename = randomUUID() + type.extension;
       await fs.mkdir(directory, { recursive: true });
       await fs.writeFile(path.join(directory, filename), req.file.buffer, { flag: "wx" });

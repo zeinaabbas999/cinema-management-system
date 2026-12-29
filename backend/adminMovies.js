@@ -3,6 +3,7 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 const { randomUUID } = require("crypto");
+const { uploadDirectory } = require("./uploadStorage");
 
 const { Router } = require("express");
 const prisma = require("./db");
@@ -49,7 +50,7 @@ async function updateMovieScheduleSafely(movieId, data, cancellation, actorId) {
 // Configure movie poster uploads.
 const uploadStorage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const uploadDir = path.join(__dirname, "uploads", "movie-posters");
+    const uploadDir = path.join(uploadDirectory, "movie-posters");
 
     fs.mkdir(uploadDir, { recursive: true }, (error) => {
       cb(error, uploadDir);
