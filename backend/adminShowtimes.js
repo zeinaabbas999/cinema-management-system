@@ -3,6 +3,7 @@ const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
 const { cancelShowtime } = require("./showtimeCancellation");
+const { scheduleConflict, isScheduleWriteConflict } = require("./showtimeConflict");
 
 const adminShowtimes = Router();
 
@@ -152,17 +153,12 @@ async function prepareShowtimeData(db, body, excludeId = null) {
   };
 }
 
-function scheduleConflict(error) {
-  return ["P2002", "P2004", "P2034"].includes(error.code) ||
-    error.cause?.originalCode === "23P01" || error.cause?.kind === "TransactionWriteConflict";
-}
-
 async function scheduleTransaction(operation) {
   for (let attempt = 0; ; attempt++) {
     try {
       return await prisma.$transaction(operation, { isolationLevel: "Serializable" });
     } catch (error) {
-      if (attempt >= 3 || (error.code !== "P2034" && error.cause?.kind !== "TransactionWriteConflict")) throw error;
+      if (attempt >= 3 || !isScheduleWriteConflict(error)) throw error;
       await new Promise(resolve => setTimeout(resolve, 20 * (attempt + 1)));
     }
   }
