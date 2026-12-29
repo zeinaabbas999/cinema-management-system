@@ -156,6 +156,21 @@ export default function HallManagement({ token }) {
     setMessage("");
   }
 
+  async function duplicateHall(hall) {
+    const name = window.prompt("Name for the new hall", `${hall.name} Copy`);
+    if (!name?.trim()) return;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const data = await apiRequest(`${API_URL}/${hall.id}/duplicate`, { method: "POST", body: JSON.stringify({ name: name.trim() }) });
+      await loadHalls();
+      chooseHall(data.hall.id);
+      setMessage("Hall duplicated successfully.");
+    } catch (error) { setError(error.message); }
+    finally { setSaving(false); }
+  }
+
   async function handleHallStatus(hall) {
     try {
       setSaving(true);
@@ -401,6 +416,7 @@ export default function HallManagement({ token }) {
           <section className="hall-panel" aria-labelledby="hall-heading">
             <header className="hall-heading">
               <h2 id="hall-heading">{hall.name}</h2>
+              <button type="button" disabled={saving} onClick={() => duplicateHall(hall)}>Duplicate hall</button>
               <p className="hall-heading-meta"><StatusBadge status={hall.isActive ? "Active" : "Inactive"} />
                 <span>{activeSeats} of {hall.seats.length} seats active</span>
               </p>

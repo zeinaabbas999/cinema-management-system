@@ -227,6 +227,25 @@ test(
 
       assert.equal(response.status, 400);
     });
+    await t.test("duplicates a hall layout without copying its showtimes", async () => {
+      const source = await createHall();
+      const seat = await createSeat(source.id);
+      await prisma.seat.update({ where: { id: seat.id }, data: { type: "PREMIUM", isActive: false } });
+      await createShowtime(source.id);
+      const name = `${source.name} Copy`;
+      const response = await adminRequest(`/${source.id}/duplicate`, { method: "POST", body: JSON.stringify({ name }) });
+      assert.equal(response.status, 201);
+      const { hall } = await response.json();
+      hallIds.push(hall.id);
+      const copied = await prisma.seat.findMany({ where: { hallId: hall.id } });
+      seatIds.push(...copied.map(item => item.id));
+      assert.equal(copied.length, 1);
+      assert.notEqual(copied[0].id, seat.id);
+      assert.equal(copied[0].type, "PREMIUM");
+      assert.equal(copied[0].isActive, false);
+      assert.equal(await prisma.showtime.count({ where: { hallId: hall.id } }), 0);
+      assert.equal((await adminRequest(`/${source.id}/duplicate`, { method: "POST", body: JSON.stringify({ name }) })).status, 409);
+    });
 
     await t.test("lists halls with their seats", async () => {
       const hall = await createHall();

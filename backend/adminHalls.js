@@ -64,6 +64,24 @@ adminHalls.post("/", async (req, res) => {
 });
 
 // Reset all seats in a hall.
+adminHalls.post("/:hallId/duplicate", async (req, res) => {
+  const { name } = req.body ?? {};
+  if (typeof name !== "string" || !name.trim() || name.trim().length > 100) return res.status(400).json({ message: "Enter a valid name for the new hall." });
+  try {
+    const hall = await prisma.$transaction(async tx => {
+      const source = await tx.hall.findUnique({ where: { id: req.params.hallId }, include: { seats: { select: { rowLabel: true, seatNumber: true, type: true, isActive: true } } } });
+      if (!source) return null;
+      return tx.hall.create({ data: { name: name.trim(), seats: { createMany: { data: source.seats } } } });
+    }, { isolationLevel: "Serializable" });
+    if (!hall) return res.status(404).json({ message: "Hall not found." });
+    return res.status(201).json({ hall });
+  } catch (error) {
+    if (error.code === "P2002") return res.status(409).json({ message: "A hall with this name already exists." });
+    if (error.code === "P2034") return res.status(409).json({ message: "Hall changed. Try again." });
+    return res.status(500).json({ message: "Could not duplicate hall." });
+  }
+});
+
 adminHalls.delete("/:hallId/seats", async (req, res) => {
   try {
     const hall = await prisma.hall.findUnique({
