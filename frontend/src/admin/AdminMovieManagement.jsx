@@ -326,9 +326,11 @@ export default function AdminMovieManagement({ token }) {
               id="trailerUrl"
               name="trailerUrl"
               type="url"
+              placeholder="https://www.youtube.com/watch?v=…"
               value={form.trailerUrl}
               onChange={handleChange}
             />
+            <small>Use a YouTube video link to display the trailer on the movie page.</small>
           </div>
           <div className="admin-editor-field">
             <label htmlFor="status">Movie Status</label>

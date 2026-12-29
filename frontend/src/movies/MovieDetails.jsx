@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { safeMediaUrl } from "./media";
+import { youtubeTrailer } from "./trailerUrl";
+import TrailerDialog from "./TrailerDialog";
 
 const cinemaTimeZone = "Africa/Cairo";
 const dateLabel = new Intl.DateTimeFormat("en-GB", {
@@ -21,6 +23,7 @@ export default function MovieDetails({ movieId, initialDate, onBack, onBookShowt
   const [day, setDay] = useState(initialDate ?? "");
   const [showtimeId, setShowtimeId] = useState("");
   const [bookingSelection, setBookingSelection] = useState("");
+  const [trailerOpen, setTrailerOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -53,6 +56,7 @@ export default function MovieDetails({ movieId, initialDate, onBack, onBookShowt
   }
 
   const poster = safeMediaUrl(movie.posterUrl);
+  const trailer = youtubeTrailer(movie.trailerUrl);
   const dates = new Map();
   for (const showtime of movie.showtimes) {
     const date = showtime.cinemaDate;
@@ -90,6 +94,7 @@ export default function MovieDetails({ movieId, initialDate, onBack, onBookShowt
         <p className="movie-detail-meta">{[movie.genre, movie.durationMin + " min", movie.language, movie.ageRating]
           .filter(Boolean).join(" · ")}</p>
         {movie.description && <p>{movie.description}</p>}
+        {trailer && <button type="button" className="watch-trailer" onClick={() => setTrailerOpen(true)}>Watch trailer</button>}
       </header>
       <section className="movie-showtimes" aria-labelledby="showtimes-heading">
         <h2 id="showtimes-heading">{movie.status === "COMING_SOON" ? "Coming soon" : "Showtimes"}</h2>
@@ -138,6 +143,7 @@ export default function MovieDetails({ movieId, initialDate, onBack, onBookShowt
           </>
         )}
       </section>
+      {trailerOpen && trailer && <TrailerDialog trailer={trailer} movieTitle={movie.title} onClose={() => setTrailerOpen(false)} />}
     </section>
   );
 }

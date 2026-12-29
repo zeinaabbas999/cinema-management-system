@@ -1,0 +1,9 @@
+.cinema-dialog.trailer-dialog { width: min(52rem, calc(100vw - 2rem)); }
+.trailer-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .9rem; }
+.trailer-dialog-heading h2 { margin: 0; }
+.trailer-dialog-heading button { flex-shrink: 0; }
+.trailer-dialog .trailer-close { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; min-height: 0; padding: 0; font-size: 1.6rem; line-height: 1; }
+.trailer-dialog iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
+.trailer-dialog > a { display: inline-block; margin-top: .75rem; font-size: .85rem; color: var(--cinema-muted); }
+.movie-detail-intro .watch-trailer { margin-top: .65rem; }
+@media (max-width: 520px) { .cinema-dialog.trailer-dialog { padding: 1rem; } }
