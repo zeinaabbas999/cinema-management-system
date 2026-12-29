@@ -52,7 +52,7 @@ Staff and administrators authenticate through the same sign-in interface. Access
 | UR-05 | Customers can complete online test payment, retry an eligible declined payment and view e-tickets. |
 | UR-06 | Customers can cancel eligible bookings, join or leave the waitlist and manage seat offers and notifications. |
 | UR-07 | Staff can assist walk-in visitors, manage bookings, record counter payments and print individual tickets. |
-| UR-08 | Administrators can manage the film catalog, halls, seats, screenings, accounts, snacks and inventory. |
+| UR-08 | Administrators can manage the film catalog, featured homepage banner, halls, seats, screenings, accounts, snacks and inventory. |
 | UR-09 | Administrators can view operational reports, manage screening cancellations and resolve payment review cases. |
 | UR-10 | All users can use a clear and responsive interface with appropriate privacy, security and error handling. |
 
@@ -113,6 +113,7 @@ The application consists of a React/Vite browser client, an Express API and a Po
 | FR-47 | Let administrators review flagged payments, confirm eligible verified bookings, deny bookings or record an eligible refund. Require a confirmed decision and reason and audit it. |
 | FR-48 | Display About Us, FAQ, Contact Us, Returns and Refunds, Privacy Policy and Terms and Conditions pages. |
 | FR-49 | Display understandable loading, empty, success, validation and failure states, allow eligible retries and obtain confirmation for consequential actions. |
+| FR-50 | Let administrators select a Now Showing movie and upload or replace its landscape homepage banner. Display the corresponding movie title, description and booking action on the home page. When the selected movie becomes unavailable, use a suitable default banner and movie or public browsing action. |
 
 ### 6. Domain requirements and business rules
 
@@ -210,6 +211,7 @@ The following scenarios specify normal and exceptional outcomes for customer, st
 | Admin cancels a showtime, archives a movie, deactivates a hall or resets affected seats | Review affected screenings and require confirmation and a reason. Revalidate the impact, preserve history, release affected allocations and send appropriate booking and waitlist notifications. | FR-39–43, DR-11–12 |
 | Admin reviews a verified but unfulfilled payment | Confirm only when the original seats and total are still eligible. Otherwise allow denial and an eligible internal refund record. Audit the decision. | FR-47 |
 | Admin changes role or disables an account | Apply the new permissions or active status on subsequent protected requests. Reject self-demotion or self-deactivation through account management. | FR-46, NFR-06 |
+| Admin selects a featured movie and uploads its banner | Preview and save the paired movie and artwork, show the updated homepage consistently after refresh and reject a movie that is not Now Showing. | FR-50, NFR-10 |
 | Customer enters incorrect credentials or refreshes the page | Reject invalid credentials, limit repeated failures, restore a valid session and require sign-in when the token is invalid or expires. | FR-02–04, NFR-06 |
 | Uploaded product image disappears after a restart | Record the persistence failure, restore the affected file and retest storage with a controlled restart. | FR-39, FR-44, NFR-10 |
 
@@ -253,9 +255,10 @@ The table links requirements to the available tests or outstanding acceptance ch
 | FR-44–45 | Backend admin snack and customer snack tests. Verify uploaded product images in the live menu. |
 | FR-46 | Backend admin user tests for role restrictions, access changes and administrative lockout protection. |
 | FR-48–49, NFR-08–09, NFR-19 | Browser and manual inspection of customer/admin workflows, policy links, keyboard interaction and specified viewport sizes. Full acceptance inspection is pending. |
+| FR-50 | Backend admin movie tests and the browser workflow for selecting a featured movie, uploading its banner and reloading the homepage. |
 | NFR-01, NFR-05 | Production response and availability targets require measurement. Previous deployment endpoint timings and local stress evidence are recorded in the technical guide. |
-| NFR-10 | Local upload integration tests passed. Earlier live upload URLs returned 404. Azure storage restoration and restart verification remain pending. |
+| NFR-10 | Local upload integration tests passed. The deployment owner confirmed a newly uploaded image survived an Azure restart on December 29. Earlier missing images still require re-upload. |
 | NFR-13–16 | Repository, versioned dependencies and migrations, GitHub history, CI workflow and final documentation review. |
 | NFR-18 | December 29 CI and Azure deployment passed. Check live endpoints and Paymob Test following the last release. |
 
-The integrated local backend suite passed 154 tests and both concurrency scenarios. The final UI changes passed 12 frontend tests, three browser workflows, lint and build, including the two-ticket print check. The December 29 main deployment passed CI and Azure deployment. Final UI and documentation changes remain pending merge. The acceptance checks above are recorded separately from completed development tests.
+The integrated local backend suite passed 155 tests. Both concurrency scenarios passed on December 29. The final UI and homepage banner changes passed 14 frontend tests, four browser workflows, lint and build, including the two-ticket print check and a banner upload and refresh check. The December 29 main deployment passed CI and Azure deployment. Final changes remain pending merge. The acceptance checks above are recorded separately from completed development tests.

@@ -276,6 +276,7 @@ Work recorded in the repository during this period included:
 - Adding administrative payment review, hall duplication, screened-showtime cancellation with customer notifications, upcoming movies and trailer playback.
 - Implementing staff walk-in booking, cash and simulated card-terminal checkout and ticket printing.
 - Adding automated component and Playwright browser coverage, improving snack categories, refining checkout and waitlist controls, and testing one printed receipt per ticket.
+- Adding administrator controls for selecting and uploading a matching homepage movie banner, with a browser verification of the updated homepage.
 - Addressing the concurrent showtime scheduling failure and overlapping Azure deployments. Pull request #88 merged on December 29. The subsequent [main workflow](https://github.com/zeinaabbas999/cinema-management-system/actions/runs/52516467282) passed both testing and deployment.
 
 ### Final project status

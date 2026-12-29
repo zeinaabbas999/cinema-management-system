@@ -65,7 +65,7 @@ It also provides staff and administrators with interfaces to manage cinema opera
 - Reviewed the functionality of the integrated system.
 - Identified issues and areas requiring further verification.
 - Continued validating the application before final submission.
-- Passed 154 backend tests locally and both 24-request seat concurrency scenarios. Added frontend component testing and Playwright browser tests. Passed the final UI branch's 12 frontend tests, three browser tests, lint and build locally.
+- Passed 155 backend tests locally and both 24-request seat concurrency scenarios. Added frontend component testing and Playwright browser tests. Passed the final branch's 14 frontend tests, four browser tests, lint and build locally.
 
 **Team contributions:**
 - One team member contributed to the UML documentation by preparing one UML diagram alongside their CI/CD and deployment responsibilities.

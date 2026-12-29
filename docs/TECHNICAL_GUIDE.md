@@ -27,6 +27,7 @@ Customers can browse movies and trailers, reserve seats, pre-order snacks, use c
 | --- | --- |
 | Authentication and account | `/api/auth`, `/api/account` |
 | Catalog and showtimes | `GET /api/movies?status=NOW_SHOWING`, `GET /api/movies?status=COMING_SOON`, `/api/admin/showtimes` |
+| Homepage banner | `GET /api/homepage-banner`, `PUT /api/admin/homepage-banner` |
 | Reservations and seat edits | `POST /api/bookings`, `PATCH /api/bookings/:bookingId/seats`, `POST /api/bookings/:bookingId/release`, `POST /api/bookings/switch-showtime` |
 | Snacks and checkout | `/api/snacks`, `/api/bookings/:bookingId/snacks`, `/api/bookings/:bookingId/checkout` |
 | Online and counter payments | `POST /api/bookings/:bookingId/checkout/paymob-test`, `POST /api/paymob/webhook`, `POST /api/bookings/:bookingId/checkout/counter-payment` |
@@ -51,7 +52,7 @@ Start with the [local setup instructions](../README.md#local-setup) and [environ
 | `TEST_DATABASE_URL` | Separate migrated PostgreSQL database for backend integration tests. |
 | `CNC_UPLOAD_DIRECTORY` | Optional absolute directory for uploaded posters and snack images. Set this to persistent storage in Azure. |
 
-Use an approved database account for direct hosted database access. Ask the deployment owner for the endpoint, database name, TLS requirements and access procedure. A read-only account is sufficient for inspection. Keep credentials out of docs, logs and Git. Uploaded image references are stored in PostgreSQL, while uploaded files reside in the configured directory and are served under `/uploads`. In Azure App Service, verify that persistent storage is enabled and `CNC_UPLOAD_DIRECTORY` points to `/home/data/cnc/uploads` on Linux. Some earlier uploaded images return 404 and need restoration and a restart check. The bundled demo images remain part of the deployment package.
+Use an approved database account for direct hosted database access. Ask the deployment owner for the endpoint, database name, TLS requirements and access procedure. A read-only account is sufficient for inspection. Keep credentials out of docs, logs and Git. Uploaded catalog image references are stored in PostgreSQL, while uploaded files reside in the configured directory and are served under `/uploads`. Homepage banner selection is stored in the same persistent upload directory with its selected movie ID and landscape image. In Azure App Service, persistent storage is enabled and `CNC_UPLOAD_DIRECTORY` can point to `/home/data/cnc/uploads` on Linux. An image upload and restart check succeeded according to the deployment owner on December 29. Earlier missing uploads need to be re-uploaded. The bundled demo images remain part of the deployment package.
 
 ## Tests
 
@@ -110,6 +111,6 @@ The local stress test on December 29, 2026, used a dedicated PostgreSQL database
 | 24 simultaneous requests for one seat | 1 HTTP 201, 23 HTTP 409, one hold | 599 ms |
 | 24 simultaneous requests for different available seats | 24 HTTP 201, 24 distinct holds | 1,327 ms |
 
-These results describe the local stress environment, rather than production capacity. The full local backend suite subsequently passed 154 tests, and the December 29 [main workflow](https://github.com/zeinaabbas999/cinema-management-system/actions/runs/52516467282) completed successfully and deployed to Azure. The final UI changes passed 12 frontend tests, three browser tests (including a two-page print check for two tickets), lint and build locally. Those final UI changes await review and deployment.
+These results describe the local stress environment. Production capacity has not been measured. The full local backend suite subsequently passed 155 tests, and the December 29 [main workflow](https://github.com/zeinaabbas999/cinema-management-system/actions/runs/52516467282) completed successfully and deployed to Azure. The final UI and homepage banner changes passed 14 frontend tests, four browser tests (including receipt pagination and updating the public homepage), lint and build locally. These final changes await review and deployment.
 
 For login latency, use the browser Network panel to time `POST /api/auth/login` separately from the page or dashboard that loads after sign-in. Record the first request after inactivity and several subsequent requests, including the date, commit, environment, and status codes. If server-side monitoring is enabled, compare the slow requests with database dependency timings before choosing a performance fix.

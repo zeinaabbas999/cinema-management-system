@@ -1,0 +1,21 @@
+.admin-content .homepage-banner-management {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border: 1px solid var(--cinema-border);
+  border-radius: var(--control-radius);
+  padding: .75rem 1rem;
+}
+
+.homepage-banner-management > summary { cursor: pointer; font-weight: 700; }
+.homepage-banner-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: start; margin: .9rem 0 0; }
+.homepage-banner-fields { display: grid; gap: .7rem; min-width: 0; }
+.homepage-banner-fields label { display: grid; gap: .3rem; }
+.homepage-banner-fields :is(select, input) { width: 100%; min-width: 0; }
+.homepage-banner-fields p { margin: 0; }
+.homepage-banner-preview { position: relative; width: 100%; aspect-ratio: 16 / 6; min-width: 0; overflow: hidden; border-radius: var(--control-radius); background: var(--cinema-surface); }
+.homepage-banner-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.homepage-banner-preview strong { position: absolute; inset: auto 0 0; padding: .75rem; background: rgba(24, 24, 26, .8); color: var(--cinema-cream); overflow-wrap: anywhere; }
+
+@media (max-width: 48rem) {
+  .homepage-banner-form { grid-template-columns: minmax(0, 1fr); }
+}

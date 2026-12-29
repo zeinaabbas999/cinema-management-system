@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import MovieCard from "./MovieCard";
 import MovieDetails from "./MovieDetails";
+import HomepageHero from "./HomepageHero";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Cairo",
@@ -48,7 +49,6 @@ export default function MovieBrowsing({ onBookShowtime, initialView = "home", on
 
   const current = result?.attempt === attempt ? result : null;
   const movies = current?.movies ?? [];
-  const showing = movies.find((movie) => movie.showDates.length) ?? movies[0];
   const genres = [...new Set(movies.map(({ genre }) => genre).filter(Boolean))].sort();
   const search = query.trim().toLowerCase();
   const finderDates = movies.find(({ id }) => id === finderMovie)?.showDates ?? [];
@@ -65,16 +65,7 @@ export default function MovieBrowsing({ onBookShowtime, initialView = "home", on
 
   if (view === "home") return (
     <>
-      <section className="cinema-hero">
-        <img className="cinema-hero-artwork" src="/cnc-cinema-banner.jpg" alt="" fetchPriority="high" />
-        <div className="cinema-container cinema-hero-inner">
-          <h1>{showing?.title ?? "Cairo National Cinema"}</h1>
-          {showing?.description && <p>{showing.description}</p>}
-          <button type="button" onClick={() => showing ? openMovie(showing.id) : viewMovies()}>
-            {showing ? "Book tickets" : "Browse movies"}
-          </button>
-        </div>
-      </section>
+      <HomepageHero movies={movies} onOpenMovie={openMovie} onBrowse={viewMovies} />
 
       <section className="showtime-finder" aria-labelledby="find-showtimes-heading">
         <form className="cinema-container showtime-finder-inner" onSubmit={(event) => {
