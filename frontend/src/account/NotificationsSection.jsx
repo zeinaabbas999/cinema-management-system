@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 
-export default function NotificationsSection({ apiBase = "", token = "" }) {
+export default function NotificationsSection({ apiBase = "", token = "", onOpenWaitlist }) {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -132,6 +132,15 @@ export default function NotificationsSection({ apiBase = "", token = "" }) {
               </div>
               <p>{n.message}</p>
               <small>{new Date(n.createdAt).toLocaleString()}</small>
+              {n.type === "WAITLIST_OFFER" && onOpenWaitlist && (
+                <div>
+                  <button type="button" className="nav-secondary" disabled={busyId === n.id}
+                    onClick={async () => {
+                      if (!n.isRead) await markAsRead(n.id);
+                      onOpenWaitlist();
+                    }}>View waitlist offer</button>
+                </div>
+              )}
               {!n.isRead && (
                 <div>
                   <button

@@ -69,7 +69,7 @@ function AccountContent({ token, onProfileUpdated, onOpenCheckout }) {
       {view === "details" ? (
         <AccountDetails token={token} onProfileUpdated={onProfileUpdated} />
       ) : view === "bookings" ? <MyBookings token={token} onOpenCheckout={onOpenCheckout} /> : view === "notifications" ? (
-        <NotificationsSection token={token} />
+        <NotificationsSection token={token} onOpenWaitlist={() => setView("waitlist")} />
       ) : <WaitlistPanel token={token} onUpdated={result => { if (result.bookingId) onOpenCheckout(result.bookingId); }} />}
     </section>
   );

@@ -264,6 +264,7 @@ test(
       where: { userId: { in: createdUserIds }, type: "WAITLIST_OFFER" },
     });
     assert.equal(notifications.length, 2);
+    assert.ok(notifications.every(notification => notification.message.includes(movie.title) && notification.message.includes(hall.name)));
   }
 );
 

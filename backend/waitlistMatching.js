@@ -1,4 +1,5 @@
 const DEFAULT_OFFER_TTL_MS = 15 * 60 * 1000;
+const cairoTime = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' });
 
 function isPrismaClient(client) {
   return Boolean(client && typeof client.$transaction === 'function');
@@ -56,7 +57,7 @@ async function matchWaitlistForShowtime(clientOrTx, showtimeId, options = {}) {
     const showtime = await tx.showtime.findUnique({
       where: { id: showtimeId },
       select: { id: true, hallId: true, status: true, startTime: true,
-        hall: { select: { isActive: true } }, movie: { select: { status: true } } },
+        hall: { select: { isActive: true, name: true } }, movie: { select: { status: true, title: true } } },
     });
 
     if (!showtime || showtime.status !== 'SCHEDULED' || showtime.startTime <= now ||
@@ -139,7 +140,7 @@ async function matchWaitlistForShowtime(clientOrTx, showtimeId, options = {}) {
           userId: entry.userId,
           type: 'WAITLIST_OFFER',
           title: 'Waitlist Seat Offer Available',
-          message: `We reserved ${chosenSeats.length} seat(s) for your waitlist request. Respond before ${expiresAt.toISOString()}.`,
+          message: `${chosenSeats.length} seat(s) are available for ${showtime.movie.title} in ${showtime.hall.name}, ${cairoTime.format(showtime.startTime)}. Accept before ${cairoTime.format(expiresAt)} (Cairo time).`,
           isRead: false,
         },
       });
