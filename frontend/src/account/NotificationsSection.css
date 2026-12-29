@@ -15,7 +15,6 @@
   justify-content: space-between;
   gap: 20px;
   padding: 16px;
-  border-bottom: 1px solid var(--cinema-border);
 }
 .notification-item[data-unread="true"] { background: var(--cinema-surface); }
 .notification-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

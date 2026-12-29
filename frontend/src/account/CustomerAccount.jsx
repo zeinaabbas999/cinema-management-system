@@ -7,6 +7,7 @@ import WaitlistPanel from "../WaitlistPanel";
 import ReservationCountdown from "../components/ReservationCountdown";
 import { useReservationSeconds } from "../components/useReservationSeconds";
 import ReleaseReservationButton from "../components/ReleaseReservationButton";
+import "./CustomerAccount.css";
 
 const showtimeFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo",
