@@ -55,7 +55,7 @@ export default function PublicSnackMenu({ onBookTickets }) {
                     <h3>{group.name}</h3>
                     {snack.description && <p>{snack.description}</p>}
                   </div>
-                  {group.isPopcorn ? (
+                  {group.hasSizes ? (
                     <dl className="snack-menu-prices">
                       {group.options.map(option => (
                         <div key={option.id}><dt>{option.size}</dt><dd>{currency.format(Number(option.price))}</dd></div>

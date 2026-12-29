@@ -134,7 +134,7 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved, onDraftC
                     {snack.description && <p>{snack.description}</p>}
                   </div>
                   <div className="snack-order-controls">
-                    {group.isPopcorn && (
+                    {group.hasSizes && (
                       <SnackSizeSelect group={group} value={snack.id}
                         onChange={(id) => setSizes((current) => ({ ...current, [group.key]: id }))} />
                     )}
