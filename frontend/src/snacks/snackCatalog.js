@@ -19,6 +19,29 @@ export function snackPhoto(group, imageUrl) {
 
 const popcornName = /^(Salted|Caramel|Cheese) Popcorn(?: \((Small|Medium|Large)\))?$/;
 const sizes = ["Small", "Medium", "Large"];
+const categories = ["Popcorn", "Slushies", "Nachos", "Drinks"];
+const featuredOrder = ["Salted Popcorn", "Caramel Popcorn", "Cheese Popcorn", "Blueberry Slushie", "Raspberry Slushie", "Nachos", "Cola", "Sprite", "Red Bull"];
+
+export function snackCategory(name) {
+  if (/popcorn/i.test(name)) return "Popcorn";
+  if (/slush/i.test(name)) return "Slushies";
+  if (/nacho/i.test(name)) return "Nachos";
+  return "Drinks";
+}
+
+export function compareSnackNames(a, b) {
+  const categoryOrder = categories.indexOf(snackCategory(a)) - categories.indexOf(snackCategory(b));
+  if (categoryOrder) return categoryOrder;
+  const baseName = name => name.replace(/ \((Small|Medium|Large)\)$/, "");
+  const rank = name => {
+    const index = featuredOrder.indexOf(baseName(name));
+    return index === -1 ? featuredOrder.length : index;
+  };
+  const nameOrder = rank(a) - rank(b) || baseName(a).localeCompare(baseName(b));
+  if (nameOrder) return nameOrder;
+  const sizeRank = name => sizes.indexOf(/\((Small|Medium|Large)\)$/.exec(name)?.[1] ?? "Medium");
+  return sizeRank(a) - sizeRank(b) || a.localeCompare(b);
+}
 
 export function groupSnacks(catalog) {
   const groups = new Map();
@@ -32,7 +55,7 @@ export function groupSnacks(catalog) {
   for (const { options } of groups.values()) {
     options.sort((a, b) => sizes.indexOf(a.size) - sizes.indexOf(b.size));
   }
-  return [...groups.values()];
+  return [...groups.values()].sort((a, b) => compareSnackNames(a.name, b.name));
 }
 
 export function selectedSnack(group, id) {

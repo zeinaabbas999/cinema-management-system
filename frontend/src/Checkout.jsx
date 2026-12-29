@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import SnackPreOrder from "./snacks/SnackPreOrder";
 import ETickets from "./ETickets";
 import StatusBadge from "./components/StatusBadge";
 import ReservationCountdown from "./components/ReservationCountdown";
 import { useReservationSeconds } from "./components/useReservationSeconds";
 import ReleaseReservationButton from "./components/ReleaseReservationButton";
+import { compareSnackNames } from "./snacks/snackCatalog";
 
 export default function Checkout({ bookingId, token, onBack }) {
   return <CheckoutContent key={bookingId + ":" + token} bookingId={bookingId} token={token} onBack={onBack} />;
@@ -135,8 +136,13 @@ function CheckoutContent({ bookingId, token, onBack }) {
       <section className="checkout-summary" aria-labelledby="checkout-summary-heading">
         <h2 id="checkout-summary-heading">Booking summary</h2>
         <dl className="customer-details">
-          <dt>Tickets</dt><dd>EGP {booking.ticketSubtotal}</dd>
-          <dt>Snacks</dt><dd>EGP {booking.snackSubtotal}</dd>
+          <dt>Tickets ({booking.seats.length})</dt><dd>EGP {booking.ticketSubtotal}</dd>
+          {[...(booking.snacks ?? [])].sort((a, b) => compareSnackNames(a.name, b.name)).map((snack, index) => (
+            <Fragment key={`${snack.name}-${index}`}>
+              <dt className="checkout-snack-summary-line">{snack.quantity} × {snack.name}</dt><dd className="checkout-snack-summary-line">EGP {(Math.round(Number(snack.unitPrice) * 100) * snack.quantity / 100).toFixed(2)}</dd>
+            </Fragment>
+          ))}
+          <dt>Snack subtotal</dt><dd>EGP {booking.snackSubtotal}</dd>
           <dt>Total</dt><dd><strong>EGP {booking.total}</strong></dd>
         </dl>
         {error && <p role="alert">{error}</p>}

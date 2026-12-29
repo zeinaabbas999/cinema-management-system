@@ -1,0 +1,57 @@
+.snack-menu-heading,
+.snack-order-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.snack-menu-heading :is(h1, p),
+.snack-order-heading :is(h2, p) { margin: 0; }
+.snack-menu-heading p, .snack-order-heading p { color: var(--cinema-muted); margin-top: 5px; }
+.customer-layout .public-snack-menu .snack-menu {
+  max-width: none;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  margin: 0 0 1.25rem;
+}
+.snack-menu-category { margin-top: 1.5rem; }
+.snack-menu-category > h2 { margin: 0 0 .75rem; }
+.customer-layout .public-snack-menu .snack-menu-copy h3 { margin: 0; font-size: 1.15rem; }
+.customer-layout .public-snack-menu .snack-menu article {
+  grid-template-rows: auto 1fr;
+  align-content: start;
+  gap: 12px;
+}
+.customer-layout .public-snack-menu .snack-menu article:has(> img) {
+  grid-template-columns: minmax(72px, 28%) minmax(0, 1fr);
+}
+.customer-layout .public-snack-menu .snack-menu article img { aspect-ratio: 3 / 4; }
+.customer-layout .public-snack-menu .snack-menu article > .snack-menu-price { grid-row: 2; align-self: end; }
+.snack-menu-prices { margin: 0; display: grid; gap: 5px; align-self: end; }
+.snack-menu-prices > div { display: flex; justify-content: space-between; gap: 8px; }
+.snack-menu-prices dt { color: var(--cinema-muted); }
+.snack-menu-prices dd { margin: 0; font-weight: 650; white-space: nowrap; }
+
+.checkout-snacks .snack-order-heading { margin-bottom: 12px; }
+.checkout-snacks .snack-order-item { align-items: center; padding: 12px 0; gap: 10px 16px; }
+.checkout-snacks .snack-order-item:has(> img) { grid-template-columns: 4rem minmax(0, 1fr) auto; }
+.checkout-snacks .snack-order-item > img { height: 4rem; }
+.checkout-snacks .snack-order-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.checkout-snacks .snack-order-controls .snack-size { width: min(100%, 10rem); }
+.checkout-snacks .snack-order-quantity { display: grid; grid-template-columns: minmax(5.5rem, 1fr) auto; align-items: end; gap: 8px; }
+.checkout-snacks .snack-order-quantity input { width: 4.25rem; }
+.checkout-snacks .snack-option-price { display: grid; gap: 2px; margin: 0; font-size: .85rem; }
+.checkout-snacks .snack-order-quantity button { grid-column: 2; justify-self: start; }
+.checkout-snacks .snack-order-totals { grid-template-columns: minmax(0, 1fr) auto; }
+.checkout-snacks .snack-order-totals dd { text-align: right; }
+.customer-layout .checkout-summary .customer-details { grid-template-columns: minmax(0, 1fr) auto; }
+.customer-layout .checkout-summary .customer-details dd { text-align: right; }
+.checkout-summary .checkout-snack-summary-line { font-size: .85rem; }
+.checkout-summary dt.checkout-snack-summary-line { padding-inline-start: .5rem; }
+
+@media (max-width: 600px) {
+  .checkout-snacks .snack-order-item:has(> img) { grid-template-columns: 3rem minmax(0, 1fr); }
+  .checkout-snacks .snack-order-item > img { height: 3rem; }
+  .checkout-snacks .snack-order-item:has(> img) .snack-order-controls { grid-column: 2; }
+}

@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import SnackSizeSelect from "./SnackSizeSelect";
-import { groupSnacks, selectedSnack, snackPhoto } from "./snackCatalog";
+import { compareSnackNames, groupSnacks, selectedSnack, snackPhoto } from "./snackCatalog";
+import "./SnackMenu.css";
 
 const currency = new Intl.NumberFormat("en-EG", { style: "currency", currency: "EGP" });
 
@@ -26,7 +27,6 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved, onDraftC
   const [sizes, setSizes] = useState({});
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
-  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     if (!bookingId || !token) return;
@@ -47,11 +47,11 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved, onDraftC
       controller.abort();
       saveRequest.current?.abort();
     };
-  }, [bookingId, token, revision, onDraftChange]);
+  }, [bookingId, token, onDraftChange]);
 
   if (!bookingId || !token) return <p>Sign in and select seats before adding snacks.</p>;
   if (result?.bookingId !== bookingId || result.token !== token) return <p role="status">Loading snacks…</p>;
-  if (result.error) return <><p role="alert">{result.error}</p><button type="button" onClick={() => setRevision(value => value + 1)}>Retry snack menu</button></>;
+  if (result.error) return <p role="alert">{result.error} You can reload checkout to view the snack menu.</p>;
 
   const { catalog, order, ticketSubtotal } = result.data;
   const availableIds = new Set(catalog.map(({ id }) => id));
@@ -64,7 +64,7 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved, onDraftC
       price: item.unitPrice,
       stockQuantity: 0,
     })),
-  ];
+  ].sort((a, b) => compareSnackNames(a.name, b.name));
   const saved = savedQuantities(order);
   const edited = menu.some(({ id }) => Number(quantities[id] || 0) !== (saved[id] ?? 0));
   const estimate = menu.reduce((total, snack) =>
@@ -114,9 +114,9 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved, onDraftC
 
   return (
     <section className="snack-order" aria-labelledby={headingId}>
-      <h2 id={headingId}>Add snacks and drinks</h2>
-      <p>Optional. Stock is confirmed at checkout.</p>
-      <button type="button" className="nav-secondary" disabled={saving} onClick={() => setRevision(value => value + 1)}>Refresh snack menu</button>
+      <header className="snack-order-heading">
+        <div><h2 id={headingId}>Add snacks and drinks</h2><p>Optional. Stock is confirmed at checkout.</p></div>
+      </header>
       {menu.length === 0 ? <p>No snacks are available right now.</p> : (
         <form onSubmit={save}>
           <fieldset disabled={saving}>
@@ -128,11 +128,10 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved, onDraftC
                 id !== snack.id && Number(quantities[id] || 0) !== 0)];
               return (
                 <div key={group.key} className="snack-order-item">
-                  {image && <img src={image} alt="" width="48" loading="lazy" />}
+                  {image && <img src={image} alt="" width="80" loading="lazy" />}
                   <div className="snack-order-info">
                     <h3>{group.name}</h3>
                     {snack.description && <p>{snack.description}</p>}
-                    <strong>{currency.format(Number(snack.price))}</strong>
                   </div>
                   <div className="snack-order-controls">
                     {group.isPopcorn && (
@@ -141,11 +140,9 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved, onDraftC
                     )}
                     <div className="snack-order-options">
                       {visibleOptions.map((option) => (
-                        <div key={option.id}>
-                          {option.id !== snack.id && (
-                            <p>{option.size} · <strong>{currency.format(Number(option.price))}</strong></p>
-                          )}
+                        <div key={option.id} className="snack-order-option">
                           <div className="snack-order-quantity">
+                            <p className="snack-option-price">{option.size && <span>{option.size}</span>} <strong>{currency.format(Number(option.price))}</strong></p>
                             <label>
                               Quantity
                               <input type="number" min="0" max={option.stockQuantity} step="1"
@@ -154,12 +151,7 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved, onDraftC
                                 onChange={(event) => changeQuantity(option.id, event.target.value)}
                               />
                             </label>
-                            {Number(quantities[option.id]) > 0 && (
-                              <button type="button" className="nav-secondary" aria-label={"Remove " + option.name}
-                                onClick={() => changeQuantity(option.id, 0)}>
-                                Remove
-                              </button>
-                            )}
+                            {Number(quantities[option.id]) > 0 && <button type="button" className="nav-secondary" aria-label={"Remove " + option.name} onClick={() => changeQuantity(option.id, 0)}>Remove</button>}
                           </div>
                           {option.stockQuantity === 0 && <p>Unavailable. Remove this item before saving.</p>}
                         </div>
@@ -174,6 +166,11 @@ export default function SnackPreOrder({ bookingId, token, onOrderSaved, onDraftC
         </form>
       )}
       <dl className="snack-order-totals">
+        {edited && menu.filter(snack => Number(quantities[snack.id]) > 0).map(snack => (
+          <Fragment key={snack.id}>
+            <dt>{quantities[snack.id]} × {snack.name}</dt><dd>{currency.format(Math.round(Number(snack.price) * 100) * Number(quantities[snack.id]) / 100)}</dd>
+          </Fragment>
+        ))}
         <dt>Snack subtotal</dt><dd>{currency.format(subtotal)}</dd>
         <dt>Estimated booking total</dt><dd>{currency.format(total)}</dd>
       </dl>

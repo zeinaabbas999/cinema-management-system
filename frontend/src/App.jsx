@@ -263,9 +263,7 @@ function App() {
     </section>;
   } else if (pathname === "/snacks") {
     page = <section className="cinema-container snack-page">
-      <PublicSnackMenu token={token} onSignIn={() => requestLogin("/snacks")}
-        onSelectSeats={(message) => navigate("/movies", message)}
-        onOpenCheckout={openCheckout} />
+      <PublicSnackMenu onBookTickets={() => navigate("/movies")} />
     </section>;
   } else if (Object.hasOwn(sitePolicies, pathname)) {
     page = <PolicyPage policy={sitePolicies[pathname]} onNavigate={navigate} />;
