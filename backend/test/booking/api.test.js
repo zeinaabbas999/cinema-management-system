@@ -171,6 +171,28 @@ test("seat selection and booking API", {
     assert.equal(await prisma.seatAllocation.count({ where: { bookingId: booking.id } }), 0);
     assert.equal((await (await getSeats()).json()).seats[0].available, true);
   });
+  await t.test("changing screenings releases only the customer's holds after confirmation", async () => {
+    const target = randomUUID();
+    await prisma.showtime.create({ data: { id: target, movieId, hallId: otherHallId, startTime, endTime: new Date(startTime.getTime() + 7200000), basePrice: "125.50" } });
+    try {
+      const { booking: old } = await (await reserve([seatIds[0]])).json();
+      const { booking: other } = await (await reserve([seatIds[1]], otherUserId)).json();
+      const change = (confirmed, id = target) => fetch(`${endpoint}/switch-showtime`, { method: "POST", headers: { Authorization: "Bearer " + token(userId), "Content-Type": "application/json" }, body: JSON.stringify({ showtimeId: id, confirmed }) });
+      assert.equal((await (await change(false, showtimeId)).json()).requiresConfirmation, false);
+      assert.equal((await (await change(false)).json()).requiresConfirmation, true);
+      const payment = await prisma.payment.create({ data: { bookingId: old.id, method: "PAYMOB_CARD", amount: "125.50" } });
+      assert.equal((await change(true)).status, 409);
+      assert.equal((await prisma.booking.findUnique({ where: { id: old.id } })).status, "PENDING");
+      await prisma.payment.delete({ where: { id: payment.id } });
+      assert.equal((await change(true)).status, 200);
+      assert.equal((await prisma.booking.findUnique({ where: { id: old.id } })).status, "EXPIRED");
+      assert.equal(await prisma.seatAllocation.count({ where: { bookingId: old.id } }), 0);
+      assert.equal((await prisma.booking.findUnique({ where: { id: other.id } })).status, "PENDING");
+      await prisma.booking.update({ where: { id: other.id }, data: { holdExpiresAt: new Date(0) } });
+    } finally {
+      await prisma.showtime.delete({ where: { id: target } });
+    }
+  });
   await t.test("concurrent requests cannot hold the same seat", async () => {
     const results = await Promise.all([reserve([seatIds[2]]), reserve([seatIds[2]], otherUserId)]);
     assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);

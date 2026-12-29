@@ -5,6 +5,7 @@ export default function ReleaseReservationButton({ bookingId, token, onReleased,
   const [error, setError] = useState("");
 
   async function release() {
+    if (!window.confirm("Release your reserved seats and saved snacks?")) return;
     setBusy(true);
     setError("");
     try {

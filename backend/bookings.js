@@ -164,6 +164,29 @@ bookings.get("/showtimes/:showtimeId/seats", (req, res, next) => {
   }
 });
 
+bookings.post("/switch-showtime", requireAuth, async (req, res) => {
+  if (req.user.role !== "CUSTOMER") return res.status(403).json({ message: "Customer account required." });
+  const { showtimeId, confirmed } = req.body ?? {};
+  if (typeof showtimeId !== "string" || !showtimeId || typeof confirmed !== "boolean") return res.status(400).json({ message: "Invalid showtime selection." });
+  try {
+    const result = await createBookingWithRetry(async tx => {
+      const now = new Date();
+      if (!await tx.showtime.findFirst({ where: bookableShowtime(showtimeId, now), select: { id: true } })) throw new BookingError(404, "Showtime is unavailable.");
+      await expireBookingHolds(tx, { userId: req.user.id }, now);
+      const holds = await tx.booking.findMany({ where: { userId: req.user.id, showtimeId: { not: showtimeId }, status: "PENDING" }, include: { payments: true } });
+      if (holds.some(paymentBlocksEdit)) throw new BookingError(409, "A payment needs verification before you can change screenings. Check My Bookings.");
+      if (holds.length && !confirmed) return { requiresConfirmation: true };
+      for (const hold of holds) await releaseHold(tx, hold, now, false);
+      return { requiresConfirmation: false };
+    });
+    return res.json(result);
+  } catch (error) {
+    if (error instanceof BookingError) return res.status(error.status).json({ message: error.message });
+    if (isWriteConflict(error)) return res.status(409).json({ message: "Reservation changed. Try again." });
+    return res.status(500).json({ message: "Could not change screenings." });
+  }
+});
+
 bookings.post("/", requireAuth, async (req, res) => {
   if (req.user.role !== "CUSTOMER") {
     return res.status(403).json({ message: "Only customers can create bookings." });

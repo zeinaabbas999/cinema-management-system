@@ -158,7 +158,28 @@ function App() {
     navigate("/movies/" + encodeURIComponent(movieId) + (date ? "?" + new URLSearchParams({ date }) : ""));
   }
 
-  function openSeats({ movieId, showtimeId }) {
+  async function openSeats({ movieId, showtimeId }) {
+    if (token && session.user.role === "CUSTOMER") {
+      async function switchShowtime(confirmed) {
+        const response = await fetch("/api/bookings/switch-showtime", {
+          method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({ showtimeId, confirmed }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Could not change screenings.");
+        return data;
+      }
+      try {
+        const result = await switchShowtime(false);
+        if (result.requiresConfirmation) {
+          if (!window.confirm("Changing screenings will release your previous reserved seats and saved snacks. Continue?")) return;
+          await switchShowtime(true);
+        }
+      } catch (error) {
+        setNotice(error.message);
+        return;
+      }
+    }
     navigate("/showtimes/" + encodeURIComponent(showtimeId) + "/seats?" + new URLSearchParams({ movie: movieId }));
   }
 

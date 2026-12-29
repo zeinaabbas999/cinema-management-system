@@ -116,6 +116,28 @@ function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingC
   const ticketTotal = selection.reduce((sum, seat) => sum + Number(seat.price ?? data.showtime.basePrice), 0);
   const total = ticketTotal + Number(hold?.snackTotal ?? 0);
 
+  async function changeShowtime() {
+    if (submission.current) return;
+    if (!hold || expired) { onBack(); return; }
+    if (hold.editBlockedReason || !window.confirm("Changing showtime will release your reserved seats and saved snacks. Continue?")) return;
+    submission.current = true;
+    setSubmitting(true);
+    setBookingError("");
+    try {
+      const response = await fetch(`/api/bookings/${encodeURIComponent(hold.id)}/release`, {
+        method: "POST", headers: { Authorization: "Bearer " + token },
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || "Could not release your reservation.");
+      onBack();
+    } catch (error) {
+      setBookingError(error.message);
+    } finally {
+      submission.current = false;
+      setSubmitting(false);
+    }
+  }
+
   async function createBooking() {
     if (preview || !token || !showtimeId || !selection.length || submission.current || booking || hold?.editBlockedReason || expired) return;
     submission.current = true;
@@ -154,7 +176,7 @@ function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingC
 
   return (
     <section>
-      {onBack && <button type="button" onClick={onBack} disabled={submitting}>Change showtime</button>}
+      {onBack && <button type="button" onClick={changeShowtime} disabled={submitting || Boolean(hold?.editBlockedReason) || (!preview && Boolean(showtimeId) && !result)}>Change showtime</button>}
       <h1>Select Your Seats</h1>
       {preview && <p>Preview only — sample showtime and seats.</p>}
       {!preview && !showtimeId && <p>Select a showtime from the movie details page.</p>}
