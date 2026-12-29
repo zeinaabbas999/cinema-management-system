@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import StatusBadge from "../components/StatusBadge";
 import { useDialog } from "../components/dialogContext";
-import { confirmScreeningCancellation, reviewScreeningCancellation, screeningDetails } from "./confirmScreeningCancellation";
+import { confirmScreeningCancellation, reviewScreeningCancellation } from "./confirmScreeningCancellation";
 
 const API_URL = "/api/admin/halls";
 
@@ -321,17 +321,15 @@ export default function HallManagement({ token }) {
       setMessage("");
 
       const impact = await apiRequest(`${API_URL}/${hall.id}/seats/reset-impact`);
-      if (impact.linkedSeats > 0) {
-        await showDialog({ title: `Cannot reset ${hall.name}`, message: `${impact.linkedSeats} seat(s) are linked to bookings or reservations. To preserve customer records, the seating layout cannot be reset. You can deactivate the hall or manage individual seats where permitted.`, details: screeningDetails(impact.screenings), dismissOnly: true });
-        return;
-      }
-      const warning = `All ${impact.totalSeats} seats in ${hall.name} will be permanently removed.`;
-      const confirmation = await reviewScreeningCancellation(showDialog, impact.screenings, { title: `Reset ${hall.name} seating?`, action: "Remove all seats", emptyMessage: `${warning} This cannot be undone.`, warning });
+      const warning = impact.linkedSeats > 0
+        ? `All ${impact.totalSeats} seats will be removed from the active layout. Unused seats will be deleted and seats still linked to booking history will be retained as inactive.`
+        : `All ${impact.totalSeats} seats in ${hall.name} will be permanently removed.`;
+      const confirmation = await reviewScreeningCancellation(showDialog, impact.screenings, { title: `Reset ${hall.name} seating?`, action: "Reset seats", emptyMessage: `${warning} This cannot be undone.`, warning, requireReason: impact.linkedSeats > 0 });
       if (!confirmation) return;
 
       const data = await apiRequest(`${API_URL}/${hall.id}/seats`, {
         method: "DELETE",
-        body: JSON.stringify({ ...confirmation, expectedSeatCount: impact.totalSeats }),
+        body: JSON.stringify({ ...confirmation, expectedSeatCount: impact.totalSeats, expectedLinkedSeats: impact.linkedSeats }),
       });
 
       setMessage(data.message);

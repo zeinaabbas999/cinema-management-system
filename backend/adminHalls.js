@@ -107,14 +107,19 @@ adminHalls.delete("/:hallId/seats", async (req, res) => {
       const hall = await tx.hall.findUnique({ where: { id: req.params.hallId }, select: { id: true } });
       if (!hall) return null;
       if (req.body?.expectedSeatCount !== undefined && await tx.seat.count({ where: { hallId: hall.id } }) !== req.body.expectedSeatCount) throw new ReservationConflict("The seating layout changed. Review the reset again.");
-      if (await tx.seat.count({ where: linkedSeatFilter(hall.id) })) throw new ReservationConflict("Cannot reset seats because some seats are linked to bookings or allocations.");
+      const linkedSeats = await tx.seat.count({ where: linkedSeatFilter(hall.id) });
+      if (req.body?.expectedLinkedSeats !== undefined && linkedSeats !== req.body.expectedLinkedSeats) throw new ReservationConflict("The linked reservations changed. Review the reset again.");
+      if (linkedSeats && !req.body?.cancellation) throw new ReservationConflict("Review and confirm the reset before changing seats linked to bookings or allocations.");
       await cancelAffectedScreenings(tx, { hallId: hall.id }, req.body?.cancellation, req.user.id);
-      return tx.seat.deleteMany({ where: { hallId: hall.id } });
+      const removed = await tx.seat.deleteMany({ where: { hallId: hall.id, bookingSeats: { none: {} }, allocations: { none: {} } } });
+      const retained = await tx.seat.updateMany({ where: { hallId: hall.id }, data: { isActive: false } });
+      await tx.auditLog.create({ data: { actorId: req.user.id, action: "HALL_SEATS_RESET", entityType: "Hall", entityId: hall.id, details: { reason: req.body?.cancellation?.reason?.trim() || "Seating reset", removed: removed.count, retained: retained.count } } });
+      return { removed: removed.count, retained: retained.count };
     }, { isolationLevel: "Serializable", timeout: 60000 });
     if (!result) return res.status(404).json({ message: "Hall not found." });
 
     return res.json({
-      message: `${result.count} seats removed successfully.`,
+      message: `${result.removed} seats removed successfully.${result.retained ? ` ${result.retained} seats retained as inactive to preserve booking history.` : ""}`,
     });
   } catch (error) {
     if (error instanceof ReservationConflict || ["P2034", "P2003"].includes(error.code)) return res.status(409).json({ message: error instanceof ReservationConflict ? error.message : "The seating layout or reservations changed. Review and try again." });

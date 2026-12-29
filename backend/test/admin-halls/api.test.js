@@ -458,7 +458,7 @@ test(
       } finally { await prisma.waitlistEntry.delete({ where: { id: waitlist.id } }); }
     });
 
-    await t.test("rejects resetting seats linked to bookings", async () => {
+    await t.test("requires confirmation to reset seats linked to bookings and preserves their history", async () => {
       const hall = await createHall();
       const seat = await createSeat(hall.id);
       const showtime = await createShowtime(hall.id);
@@ -467,6 +467,7 @@ test(
         data: {
           userId: adminId,
           showtimeId: showtime.id,
+          status: "CONFIRMED",
         },
       });
 
@@ -479,6 +480,9 @@ test(
           priceAtBooking: 100,
         },
       });
+      await prisma.seatAllocation.create({ data: { bookingId: booking.id, showtimeId: showtime.id, seatId: seat.id, status: "CONFIRMED" } });
+      const unused = await prisma.seat.create({ data: { hallId: hall.id, rowLabel: "A", seatNumber: 2 } });
+      seatIds.push(unused.id);
 
       const response = await adminRequest(`/${hall.id}/seats`, {
         method: "DELETE",
@@ -491,6 +495,19 @@ test(
       });
 
       assert.ok(remainingSeat);
+      const impact = await (await adminRequest(`/${hall.id}/seats/reset-impact`)).json();
+      assert.equal(impact.totalSeats, 2);
+      assert.equal(impact.linkedSeats, 1);
+      assert.equal(impact.screenings[0]._count.bookings, 1);
+      const cancellation = { confirmed: true, reason: "Emergency layout change", screenings: impact.screenings.map(s => ({ id: s.id, updatedAt: s.updatedAt, bookings: s._count.bookings, waitlist: s._count.waitlist })) };
+      const accepted = await adminRequest(`/${hall.id}/seats`, { method: "DELETE", body: JSON.stringify({ cancellation, expectedSeatCount: 2, expectedLinkedSeats: 1 }) });
+      assert.equal(accepted.status, 200);
+      assert.equal((await prisma.seat.findUnique({ where: { id: seat.id } })).isActive, false);
+      assert.equal(await prisma.seat.findUnique({ where: { id: unused.id } }), null);
+      assert.equal(await prisma.bookingSeat.count({ where: { bookingId: booking.id, seatId: seat.id } }), 1);
+      assert.equal((await prisma.booking.findUnique({ where: { id: booking.id } })).status, "CANCELLED");
+      assert.equal(await prisma.seatAllocation.count({ where: { bookingId: booking.id } }), 0);
+      assert.equal(await prisma.notification.count({ where: { userId: adminId, message: { contains: "Emergency layout change" } } }), 1);
     });
 
     await t.test("protects halls, seats and movies associated with upcoming bookings", async () => {
