@@ -58,7 +58,7 @@ function fail(res, error) {
 adminBookings.get("/", async (req, res) => {
   const { search = "", status = "", date = "", page = "1", review = "", payment = "", showtimeId = "" } = req.query;
   if (typeof search !== "string" || search.length > 254 || typeof status !== "string" ||
-      (status && !statuses.includes(status)) || typeof date !== "string" || (date && !validDate(date)) ||
+      (status && status !== "ALL" && !statuses.includes(status)) || typeof date !== "string" || (date && !validDate(date)) ||
       typeof page !== "string" || !/^\d+$/.test(page) || Number(page) < 1 || Number(page) > 100000 || !["", "true"].includes(review) || !["", "PENDING", "SUCCESS", "FAILED", "REFUNDED", "REVIEW", "NONE"].includes(payment) || typeof showtimeId !== "string" || showtimeId.length > 100) {
     return res.status(400).json({ message: "Invalid booking filters." });
   }
@@ -66,7 +66,9 @@ adminBookings.get("/", async (req, res) => {
   const contains = { contains: term, mode: "insensitive" };
   const where = {};
   if (showtimeId) where.showtimeId = showtimeId;
-  if (status) where.status = status;
+  if (status && status !== "ALL") where.status = status;
+  if (!status && review !== "true" && payment !== "REVIEW") where.AND = [{ OR: [{ status: { in: ["CONFIRMED", "CANCELLED"] } }, { status: "PENDING", holdExpiresAt: { gt: new Date() } }] }];
+  if (status === "PENDING") where.holdExpiresAt = { gt: new Date() };
   if (date) {
     const next = new Date(Date.parse(date + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
     where.showtime = { startTime: { gte: boundary(date), lt: boundary(next) } };
@@ -86,6 +88,7 @@ adminBookings.get("/", async (req, res) => {
         having: { bookingId: { _count: { gt: 1 } } },
       });
       where.AND = [
+        ...(where.AND ?? []),
         { payments: { some: { status: "SUCCESS", method: "PAYMOB_CARD" } } },
         { OR: [{ status: { not: "CONFIRMED" } }, { id: { in: duplicatePayments.map(payment => payment.bookingId) } }] },
       ];

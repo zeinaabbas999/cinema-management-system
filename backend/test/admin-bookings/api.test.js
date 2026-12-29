@@ -90,6 +90,12 @@ test("admin booking management", { skip: !url && "Set TEST_DATABASE_URL to a sep
     assert.equal(pending.payments[0].paymobTransactionId, transactionId);
     assert.equal((await request("/bookings/" + ids.pending + "/cancel", ids.staff, "POST")).status, 409);
     await prisma.booking.update({ where: { id: ids.pending }, data: { status: "EXPIRED" } });
+    const normal = await request(route + "?search=" + ids.movie);
+    assert.deepEqual(normal.data.bookings.map(booking => booking.id), [ids.booking]);
+    const expired = await request(route + "?status=EXPIRED&search=" + ids.movie);
+    assert.deepEqual(expired.data.bookings.map(booking => booking.id), [ids.pending]);
+    const all = await request(route + "?status=ALL&search=" + ids.movie);
+    assert.equal(all.data.total, 2);
     const results = await request(route + "?review=true&search=" + ids.movie);
     assert.equal(results.status, 200);
     assert.deepEqual(results.data.bookings.map(booking => booking.id), [ids.pending]);

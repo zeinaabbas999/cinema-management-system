@@ -1,0 +1,16 @@
+.customer-layout .checkout-hold-timer {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  width: min(100%, 23rem);
+  margin: .65rem 0 1rem auto;
+  padding: .65rem .9rem;
+  background: var(--cinema-surface);
+  border: 1px solid var(--cinema-border);
+  border-radius: var(--control-radius);
+}
+.checkout-hold-timer p { margin: 0; display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.checkout-hold-timer [role="timer"] { font-variant-numeric: tabular-nums; }
+@media (min-width: 851px) {
+  .customer-layout .checkout-page:has(.checkout-hold-timer) .checkout-summary { top: 3.75rem; }
+}

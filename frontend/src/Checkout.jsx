@@ -8,6 +8,7 @@ import ReleaseReservationButton from "./components/ReleaseReservationButton";
 import { compareSnackNames } from "./snacks/snackCatalog";
 import { useDialog } from "./components/dialogContext";
 import "./components/CounterPayment.css";
+import "./components/CheckoutTimer.css";
 
 export default function Checkout({ bookingId, token, role, onBack }) {
   return <CheckoutContent key={bookingId + ":" + token} bookingId={bookingId} token={token} role={role} onBack={onBack} />;
@@ -128,7 +129,7 @@ function CheckoutContent({ bookingId, token, role, onBack }) {
   }
   return <section>
     <h1>Checkout</h1>
-    {booking.status === "PENDING" && <ReservationCountdown seconds={seconds} />}
+    {booking.status === "PENDING" && <div className="checkout-hold-timer"><ReservationCountdown seconds={seconds} /></div>}
     {booking.status === "PENDING" && paymentInProgress && <p role="status">Your seats are protected during payment verification for up to two additional minutes, or until showtime begins.</p>}
     {(booking.status === "EXPIRED" || seconds === 0) && !paymentRequiresReview && (
       <><p role="status">Your seats have been released. Select seats again to make a new booking.</p>

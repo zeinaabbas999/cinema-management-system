@@ -3,6 +3,8 @@ import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
 import "./AdminRefinements.css";
 import { useDialog } from "../components/dialogContext";
+import ReleaseReservationButton from "../components/ReleaseReservationButton";
+import ReservationCountdown from "../components/ReservationCountdown";
 
 const money = new Intl.NumberFormat("en-EG", { style: "currency", currency: "EGP" });
 const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
@@ -26,6 +28,7 @@ function BookingManagement({ token, role, showtimeId, onNavigate, onStartBooking
   const [result, setResult] = useState(null);
   const [reload, setReload] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
+  const [notice, setNotice] = useState("");
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
@@ -47,7 +50,7 @@ function BookingManagement({ token, role, showtimeId, onNavigate, onStartBooking
     </div>}
     <form className="booking-filters" onSubmit={apply}>
       <label>Search bookings <input value={search} maxLength={254} onChange={e => setSearch(e.target.value)} placeholder="Booking ID, customer or movie" /></label>
-      <label>Status <select value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option>{states.map(s => <option key={s}>{s}</option>)}</select></label>
+      <label>Status <select value={status} onChange={e => setStatus(e.target.value)}><option value="">{payment === "REVIEW" ? "All statuses (including expired)" : "All except expired"}</option><option value="ALL">All bookings</option>{states.map(s => <option key={s}>{s}</option>)}</select></label>
       <label>Showtime date <input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
       <label>Payment status <select value={payment} onChange={e => setPayment(e.target.value)}><option value="">All payments</option><option value="REVIEW">Requires review</option><option value="PENDING">Pending</option><option value="SUCCESS">Successful</option><option value="FAILED">Failed</option><option value="REFUNDED">Refunded</option><option value="NONE">No payment</option></select></label>
       <div className="admin-actions">
@@ -55,6 +58,7 @@ function BookingManagement({ token, role, showtimeId, onNavigate, onStartBooking
         <button type="button" onClick={() => { setSearch(""); setStatus(""); setDate(""); setPayment(""); setSelectedId(null); setQuery({ search: "", status: "", date: "", payment: "", page: 1 }); }}>Clear filters</button>
       </div>
     </form>
+    {notice && <p role="status">{notice}</p>}
     {!current && <p role="status">Loading bookings…</p>}
     {current?.error && <><p role="alert">{current.error}</p><button type="button" onClick={() => setReload(n => n + 1)}>Retry</button></>}
     {page && <>
@@ -70,10 +74,10 @@ function BookingManagement({ token, role, showtimeId, onNavigate, onStartBooking
         <button type="button" disabled={query.page * page.pageSize >= page.total} onClick={() => changePage(query.page + 1)}>Next</button>
       </nav>
     </>}
-    {selectedId && <BookingDetails key={selectedId} bookingId={selectedId} token={token} role={role} onOpenCheckout={onOpenCheckout} onClose={() => setSelectedId(null)} onChanged={() => setReload(n => n + 1)} />}
+    {selectedId && <BookingDetails key={selectedId} bookingId={selectedId} token={token} role={role} onOpenCheckout={onOpenCheckout} onClose={() => setSelectedId(null)} onChanged={() => setReload(n => n + 1)} onReleased={() => { setSelectedId(null); setNotice("Reservation released."); setReload(n => n + 1); }} />}
   </section>;
 }
-function BookingDetails({ bookingId, token, role, onOpenCheckout, onClose, onChanged }) {
+function BookingDetails({ bookingId, token, role, onOpenCheckout, onClose, onChanged, onReleased }) {
   const showDialog = useDialog();
   const [booking, setBooking] = useState(null);
   const [now, setNow] = useState(() => Date.now());
@@ -119,7 +123,10 @@ function BookingDetails({ bookingId, token, role, onOpenCheckout, onClose, onCha
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
-  const canCancel = booking && !booking.paymentRequiresReview && ["PENDING", "CONFIRMED"].includes(booking.status) && booking.showtime.status === "SCHEDULED" && new Date(booking.showtime.startTime).getTime() - now >= 24 * 60 * 60 * 1000;
+  const seconds = booking?.status === "PENDING" && booking.holdExpiresAt ? Math.max(0, Math.ceil((new Date(booking.holdExpiresAt).getTime() - now) / 1000)) : null;
+  const ownWalkInHold = booking?.canOpenCheckout && booking.status === "PENDING";
+  const paymentBlocksRelease = booking?.payments.some(payment => ["PENDING", "SUCCESS"].includes(payment.status));
+  const canCancel = booking && !ownWalkInHold && !booking.paymentRequiresReview && ["PENDING", "CONFIRMED"].includes(booking.status) && booking.showtime.status === "SCHEDULED" && new Date(booking.showtime.startTime).getTime() - now >= 24 * 60 * 60 * 1000;
   return <section className="admin-panel admin-booking-details" aria-labelledby="admin-booking-details">
     <div className="admin-panel-heading">
       <h2 id="admin-booking-details" tabIndex={-1} ref={heading}>Booking details</h2>
@@ -140,9 +147,14 @@ function BookingDetails({ bookingId, token, role, onOpenCheckout, onClose, onCha
         {p.paymobTransactionId && <><br />Paymob transaction: {p.paymobTransactionId}</>}
         {role === "ADMIN" && booking.paymentRequiresReview && ["CONFIRMED", "CANCELLED"].includes(booking.status) && p.method === "PAYMOB_CARD" && p.status === "SUCCESS" && p.paymobTransactionId && <div><button type="button" disabled={busy} onClick={() => review("RECORD_REFUND", p.id)}>Record verified refund</button></div>}
       </li>)}</ul>}
-      {booking.canOpenCheckout && ["PENDING", "CONFIRMED"].includes(booking.status) && <div className="admin-actions"><button type="button" disabled={busy} onClick={() => onOpenCheckout?.(booking.id)}>{booking.status === "CONFIRMED" ? "View / print tickets" : "Continue checkout"}</button></div>}
+      {ownWalkInHold && <ReservationCountdown seconds={seconds} />}
+      {ownWalkInHold && seconds > 0 && <div className="admin-actions">
+        <button type="button" disabled={busy} onClick={() => onOpenCheckout?.(booking.id)}>Continue checkout</button>
+        <ReleaseReservationButton bookingId={booking.id} token={token} disabled={busy || paymentBlocksRelease} onReleased={onReleased} />
+      </div>}
+      {booking.canOpenCheckout && booking.status === "CONFIRMED" && <div className="admin-actions"><button type="button" disabled={busy} onClick={() => onOpenCheckout?.(booking.id)}>View / print tickets</button></div>}
       {canCancel && <button type="button" disabled={busy} onClick={cancel}>Cancel booking</button>}
-      {!canCancel && <p>Cancellation is unavailable for this booking under the current rules.</p>}
+      {!canCancel && !ownWalkInHold && <p>Cancellation is unavailable for this booking under the current rules.</p>}
     </>}
     {message && <p role="status">{message}</p>}{error && <p role="alert">{error}</p>}
   </section>;
