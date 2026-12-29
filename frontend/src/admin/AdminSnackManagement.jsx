@@ -272,16 +272,6 @@ export default function AdminSnackManagement({ token }) {
               disabled={saving} onChange={event => setImageFile(event.target.files?.[0] ?? null)} />
             {form.imageUrl && !imageFile && <img src={form.imageUrl} alt="Current snack image" width="80" />}
           </div>
-          <div className="admin-editor-field admin-editor-field-wide">
-            <label htmlFor="imageUrl">Image URL (optional)</label>
-            <input
-              id="imageUrl"
-              name="imageUrl"
-              type="text"
-              value={form.imageUrl}
-              onChange={handleChange}
-            />
-          </div>
           <div className="admin-editor-field">
             <label htmlFor="price">Price *</label>
             <input
