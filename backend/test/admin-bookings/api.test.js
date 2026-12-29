@@ -17,7 +17,7 @@ test("admin booking management", { skip: !url && "Set TEST_DATABASE_URL to a sep
       await prisma.$transaction([
         prisma.auditLog.deleteMany({where:{actorId:{in:[ids.admin,ids.staff]}}}),
         prisma.notification.deleteMany({where:{userId:ids.buyer}}),
-        prisma.payment.deleteMany({where:{bookingId:ids.booking}}),
+        prisma.payment.deleteMany({where:{bookingId:{in:[ids.booking,ids.pending]}}}),
         prisma.seatAllocation.deleteMany({where:{showtimeId:ids.showtime}}),
         prisma.bookingSeat.deleteMany({where:{bookingId:{in:[ids.booking,ids.pending]}}}),
         prisma.booking.deleteMany({where:{id:{in:[ids.booking,ids.pending]}}}),
@@ -67,7 +67,32 @@ test("admin booking management", { skip: !url && "Set TEST_DATABASE_URL to a sep
     assert.equal((await request(route+"/"+randomUUID())).status,404);
   });
   await t.test("rejects invalid filters",async()=>{
-    for(const q of ["status=INVALID","date=2026-02-30","page=0","page=-1","search=a&search=b"])assert.equal((await request(route+"?"+q)).status,400);
+    for(const q of ["status=INVALID","date=2026-02-30","page=0","page=-1","search=a&search=b","review=invalid"])assert.equal((await request(route+"?"+q)).status,400);
+  });
+  await t.test("flags and filters late successful Paymob payments for review", async () => {
+    const orderId = randomUUID(), transactionId = randomUUID();
+    await prisma.payment.create({ data: { bookingId: ids.pending, amount: "120.50", method: "PAYMOB_CARD", status: "SUCCESS", paidAt: new Date(), paymobOrderId: orderId, paymobTransactionId: transactionId } });
+    const pending = (await request(route + "/" + ids.pending)).data.booking;
+    assert.equal(pending.paymentRequiresReview, true);
+    assert.equal(pending.payments[0].paymobOrderId, orderId);
+    assert.equal(pending.payments[0].paymobTransactionId, transactionId);
+    assert.equal((await request("/bookings/" + ids.pending + "/cancel", ids.staff, "POST")).status, 409);
+    await prisma.booking.update({ where: { id: ids.pending }, data: { status: "EXPIRED" } });
+    const results = await request(route + "?review=true&search=" + ids.movie);
+    assert.equal(results.status, 200);
+    assert.deepEqual(results.data.bookings.map(booking => booking.id), [ids.pending]);
+    assert.equal(results.data.bookings[0].paymentRequiresReview, true);
+    assert.equal((await request(route + "/" + ids.booking)).data.booking.paymentRequiresReview, false);
+    const duplicate = await prisma.payment.create({ data: { bookingId: ids.booking, amount: "120.50", method: "PAYMOB_CARD", status: "SUCCESS", paidAt: new Date(), paymobOrderId: randomUUID(), paymobTransactionId: randomUUID() } });
+    try {
+      assert.equal((await request(route + "/" + ids.booking)).data.booking.paymentRequiresReview, true);
+      const filtered = await request(route + "?review=true&search=" + ids.movie);
+      assert.equal(filtered.status, 200);
+      assert.deepEqual(new Set(filtered.data.bookings.map(booking => booking.id)), new Set([ids.pending, ids.booking]));
+      assert.equal((await request("/bookings/" + ids.booking + "/cancel", ids.staff, "POST")).status, 409);
+    } finally {
+      await prisma.payment.delete({ where: { id: duplicate.id } });
+    }
   });
   await t.test("staff cancellation reuses existing rules and refreshes booking details",async()=>{
     assert.equal((await request("/bookings/"+ids.booking+"/cancel",ids.staff,"POST")).status,200);

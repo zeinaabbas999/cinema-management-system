@@ -193,7 +193,7 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
               movie: { select: { title: true } },
             },
           },
-          payments: { where: { status: "SUCCESS" }, select: { id: true } },
+          payments: { where: { status: "SUCCESS" }, select: { id: true, method: true } },
         },
       });
 
@@ -221,6 +221,11 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
             message: `Cannot cancel a booking with status ${booking.status}.`,
           },
         };
+      }
+
+      if ((booking.status === "PENDING" && booking.payments.length) ||
+          (booking.payments.length > 1 && booking.payments.some(payment => payment.method === "PAYMOB_CARD"))) {
+        return { error: { status: 409, message: "This payment requires review before the booking can be cancelled." } };
       }
 
       if (booking.showtime.status !== "SCHEDULED") {

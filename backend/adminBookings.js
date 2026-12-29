@@ -14,7 +14,8 @@ const fields = {
   showtime: { select: { id: true, startTime: true, endTime: true, status: true, movie: { select: { title: true } }, hall: { select: { name: true } } } },
   bookingSeats: { select: { priceAtBooking: true, seat: { select: { rowLabel: true, seatNumber: true } } } },
   snackOrder: { select: { totalAmount: true } },
-  payments: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, amount: true, method: true, paidAt: true } },
+  payments: { orderBy: { createdAt: "desc" }, select: { id: true, status: true, amount: true, method: true, paidAt: true,
+    paymobOrderId: true, paymobTransactionId: true } },
 };
 const dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" });
 function localDate(d) {
@@ -39,7 +40,10 @@ function serialize({ snackOrder, ...b }) {
   const totalAmount = b.status === "PENDING" && b.bookingSeats.length
     ? b.bookingSeats.reduce((total, seat) => total.plus(seat.priceAtBooking), b.totalAmount.mul(0)).plus(snackOrder?.totalAmount ?? 0)
     : b.totalAmount;
-  return { ...b, totalAmount: totalAmount.toFixed(2),
+  const successful = b.payments.filter(payment => payment.status === "SUCCESS");
+  const paymentRequiresReview = successful.some(payment => payment.method === "PAYMOB_CARD") &&
+    (b.status !== "CONFIRMED" || successful.length > 1);
+  return { ...b, totalAmount: totalAmount.toFixed(2), paymentRequiresReview,
     bookingSeats: b.bookingSeats.map(s => ({ ...s, priceAtBooking: s.priceAtBooking.toFixed(2) })),
     payments: b.payments.map(p => ({ ...p, amount: p.amount.toFixed(2) })) };
 }
@@ -48,10 +52,10 @@ function fail(res, error) {
   return res.status(500).json({ message: "Could not load bookings." });
 }
 adminBookings.get("/", async (req, res) => {
-  const { search = "", status = "", date = "", page = "1" } = req.query;
+  const { search = "", status = "", date = "", page = "1", review = "" } = req.query;
   if (typeof search !== "string" || search.length > 254 || typeof status !== "string" ||
       (status && !statuses.includes(status)) || typeof date !== "string" || (date && !validDate(date)) ||
-      typeof page !== "string" || !/^\d+$/.test(page) || Number(page) < 1 || Number(page) > 100000) {
+      typeof page !== "string" || !/^\d+$/.test(page) || Number(page) < 1 || Number(page) > 100000 || !["", "true"].includes(review)) {
     return res.status(400).json({ message: "Invalid booking filters." });
   }
   const term = search.trim();
@@ -67,6 +71,16 @@ adminBookings.get("/", async (req, res) => {
     { showtime: { movie: { title: contains } } },
   ];
   try {
+    if (review === "true") {
+      const duplicatePayments = await prisma.payment.groupBy({
+        by: ["bookingId"], where: { status: "SUCCESS" },
+        having: { bookingId: { _count: { gt: 1 } } },
+      });
+      where.AND = [
+        { payments: { some: { status: "SUCCESS", method: "PAYMOB_CARD" } } },
+        { OR: [{ status: { not: "CONFIRMED" } }, { id: { in: duplicatePayments.map(payment => payment.bookingId) } }] },
+      ];
+    }
     const pageNumber = Number(page), pageSize = 20;
     const [total, bookings] = await prisma.$transaction([
       prisma.booking.count({ where }),
