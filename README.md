@@ -45,8 +45,9 @@ Open [localhost:5173](http://localhost:5173). Keep both terminals running. The V
 ## Testing and documentation
 
 - [Technical guide](docs/TECHNICAL_GUIDE.md) covers the architecture, booking and payment behavior, test commands, CI/CD, and performance checks.
+- [Software Requirements Specification](docs/SRS.md) defines the system scope, permissions, functional requirements and non-functional requirements.
 - [Project milestones](docs/MILESTONES.md) and [Scrum meeting notes](docs/SCRUM_MEETINGS.md) record the team's progress.
-- [Class diagram](docs/domain-class-diagram.drawio) and [use case diagram](docs/use-case-diagram.drawio) describe the data model and user roles.
-- The sequence diagrams cover [seat reservations](docs/sequence-reserve-seats.drawio), [checkout](docs/sequence-checkout.drawio), and [booking cancellation](docs/sequence-cancel-booking.drawio).
+- [Class diagram](docs/UML.drawio) and [use case diagram](docs/Use%20case%20%281%29.drawio) describe the data model and user roles.
+- The sequence diagrams cover [seat reservations](docs/Sequence%20for%20reserving.drawio), [checkout](docs/Sequence%20for%20payment%20and%20checkout.drawio), and [booking cancellation](docs/Sequence%20for%20booking%20cancellation.drawio).
 
-GitHub Actions runs backend tests, frontend lint, and the frontend build on pull requests targeting `main`. A successful run after a push to `main` deploys the application to Azure. See the [workflow](.github/workflows/ci.yml) and [recent runs](https://github.com/zeinaabbas999/cinema-management-system/actions).
+GitHub Actions runs backend tests, frontend unit and component tests, lint, build and Playwright browser tests on pull requests targeting `main`. A successful run after a push to `main` deploys the application to Azure. See the [workflow](.github/workflows/ci.yml) and [recent runs](https://github.com/zeinaabbas999/cinema-management-system/actions).
