@@ -435,6 +435,29 @@ test(
       assert.equal(response.status, 404);
     });
 
+    await t.test("resetting unused seating requires cancelling affected screenings explicitly", async () => {
+      const hall = await createHall();
+      await createSeat(hall.id);
+      const showtime = await createShowtime(hall.id);
+      const waitlist = await prisma.waitlistEntry.create({ data: { userId: adminId, showtimeId: showtime.id, seatCount: 1 } });
+      try {
+        const { screenings, linkedSeats, totalSeats } = await (await adminRequest(`/${hall.id}/seats/reset-impact`)).json();
+        assert.equal(linkedSeats, 0);
+        assert.equal(totalSeats, 1);
+        assert.equal(screenings.length, 1);
+        assert.equal(screenings[0]._count.waitlist, 1);
+        const path = `/${hall.id}/seats`;
+        assert.equal((await adminRequest(path, { method: "DELETE" })).status, 409);
+        const cancellation = { confirmed: true, reason: "Layout replacement", screenings: screenings.map(s => ({ id: s.id, updatedAt: s.updatedAt, bookings: s._count.bookings, waitlist: s._count.waitlist })) };
+        assert.equal((await adminRequest(path, { method: "DELETE", body: JSON.stringify({ cancellation, expectedSeatCount: 2 }) })).status, 409);
+        assert.equal((await adminRequest(path, { method: "DELETE", body: JSON.stringify({ cancellation, expectedSeatCount: 1 }) })).status, 200);
+        assert.equal(await prisma.seat.count({ where: { hallId: hall.id } }), 0);
+        assert.equal((await prisma.showtime.findUnique({ where: { id: showtime.id } })).status, "CANCELLED");
+        assert.equal((await prisma.waitlistEntry.findUnique({ where: { id: waitlist.id } })).status, "CANCELLED");
+        assert.equal(await prisma.notification.count({ where: { userId: adminId, message: { contains: "Layout replacement" } } }), 1);
+      } finally { await prisma.waitlistEntry.delete({ where: { id: waitlist.id } }); }
+    });
+
     await t.test("rejects resetting seats linked to bookings", async () => {
       const hall = await createHall();
       const seat = await createSeat(hall.id);
@@ -489,6 +512,10 @@ test(
         });
         assert.equal(response.status, 409);
       }
+      const impact = await fetch(`${baseUrl}/api/admin/movies/${showtime.movieId}/cancellation-impact`, { headers: { Authorization: `Bearer ${adminToken}` } });
+      assert.equal((await impact.json()).relatedShowtimes, 1);
+      const deletion = await fetch(`${baseUrl}/api/admin/movies/${showtime.movieId}`, { method: "DELETE", headers: { Authorization: `Bearer ${adminToken}` } });
+      assert.equal(deletion.status, 409);
       assert.equal((await prisma.hall.findUnique({ where: { id: hall.id } })).isActive, true);
       assert.equal((await prisma.seat.findUnique({ where: { id: seat.id } })).seatNumber, 1);
       assert.equal((await prisma.movie.findUnique({ where: { id: showtime.movieId } })).status, "NOW_SHOWING");

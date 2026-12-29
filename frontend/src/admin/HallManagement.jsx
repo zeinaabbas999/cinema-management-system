@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import StatusBadge from "../components/StatusBadge";
 import { useDialog } from "../components/dialogContext";
-import { confirmScreeningCancellation } from "./confirmScreeningCancellation";
+import { confirmScreeningCancellation, reviewScreeningCancellation, screeningDetails } from "./confirmScreeningCancellation";
 
 const API_URL = "/api/admin/halls";
 
@@ -315,17 +315,23 @@ export default function HallManagement({ token }) {
   }
 
   async function handleResetHallSeats(hall) {
-    const confirmed = await showDialog({ title: "Reset hall seating?", message: `Remove all seats from ${hall.name}? This cannot be undone.`, confirmLabel: "Remove all seats" });
-
-    if (!confirmed) return;
-
     try {
       setSaving(true);
       setError("");
       setMessage("");
 
+      const impact = await apiRequest(`${API_URL}/${hall.id}/seats/reset-impact`);
+      if (impact.linkedSeats > 0) {
+        await showDialog({ title: `Cannot reset ${hall.name}`, message: `${impact.linkedSeats} seat(s) are linked to bookings or reservations. To preserve customer records, the seating layout cannot be reset. You can deactivate the hall or manage individual seats where permitted.`, details: screeningDetails(impact.screenings), dismissOnly: true });
+        return;
+      }
+      const warning = `All ${impact.totalSeats} seats in ${hall.name} will be permanently removed.`;
+      const confirmation = await reviewScreeningCancellation(showDialog, impact.screenings, { title: `Reset ${hall.name} seating?`, action: "Remove all seats", emptyMessage: `${warning} This cannot be undone.`, warning });
+      if (!confirmation) return;
+
       const data = await apiRequest(`${API_URL}/${hall.id}/seats`, {
         method: "DELETE",
+        body: JSON.stringify({ ...confirmation, expectedSeatCount: impact.totalSeats }),
       });
 
       setMessage(data.message);

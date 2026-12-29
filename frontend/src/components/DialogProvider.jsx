@@ -62,8 +62,8 @@ function CinemaDialog({ options, finish }) {
         </select> : options.input.multiline ? <textarea required rows={3} maxLength={options.input.maxLength ?? 500} value={value} onChange={event => setValue(event.target.value)} /> : <input required maxLength={options.input.maxLength ?? 100} value={value} onChange={event => setValue(event.target.value)} />}
       </label>}
       <div className="cinema-dialog-actions">
-        <button type="button" className="cinema-dialog-secondary" onClick={() => close(null)}>{options.cancelLabel ?? "Cancel"}</button>
-        <button type="submit" disabled={Boolean(options.input && !value.trim())}>{options.confirmLabel ?? "Confirm"}</button>
+        {!options.dismissOnly && <button type="button" className="cinema-dialog-secondary" onClick={() => close(null)}>{options.cancelLabel ?? "Cancel"}</button>}
+        <button type="submit" disabled={Boolean(options.input && !value.trim())}>{options.confirmLabel ?? (options.dismissOnly ? "Close" : "Confirm")}</button>
       </div>
     </form>
   </dialog>;

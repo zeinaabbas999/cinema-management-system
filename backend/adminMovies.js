@@ -270,7 +270,11 @@ adminMovies.get("/:movieId/cancellation-impact", async (req, res) => {
   try {
     const movie = await prisma.movie.findUnique({ where: { id: req.params.movieId }, select: { id: true } });
     if (!movie) return res.status(404).json({ message: "Movie not found." });
-    return res.json({ screenings: await affectedScreenings(prisma, { movieId: movie.id }) });
+    const [screenings, relatedShowtimes] = await Promise.all([
+      affectedScreenings(prisma, { movieId: movie.id }),
+      prisma.showtime.count({ where: { movieId: movie.id } }),
+    ]);
+    return res.json({ screenings, relatedShowtimes });
   } catch (error) { return res.status(500).json({ message: "Could not load affected screenings." }); }
 });
 

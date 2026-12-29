@@ -83,45 +83,41 @@ adminHalls.post("/:hallId/duplicate", async (req, res) => {
   }
 });
 
+function linkedSeatFilter(hallId) {
+  return { hallId, OR: [{ bookingSeats: { some: {} } }, { allocations: { some: {} } }] };
+}
+
+adminHalls.get("/:hallId/seats/reset-impact", async (req, res) => {
+  try {
+    const hallId = req.params.hallId;
+    const hall = await prisma.hall.findUnique({ where: { id: hallId }, select: { id: true } });
+    if (!hall) return res.status(404).json({ message: "Hall not found." });
+    const [screenings, linkedSeats, totalSeats] = await Promise.all([
+      affectedScreenings(prisma, { hallId }),
+      prisma.seat.count({ where: linkedSeatFilter(hallId) }),
+      prisma.seat.count({ where: { hallId } }),
+    ]);
+    return res.json({ screenings, linkedSeats, totalSeats });
+  } catch (error) { return res.status(500).json({ message: "Could not load seating reset details." }); }
+});
+
 adminHalls.delete("/:hallId/seats", async (req, res) => {
   try {
-    const hall = await prisma.hall.findUnique({
-      where: { id: req.params.hallId },
-      include: {
-        seats: {
-          include: {
-            bookingSeats: true,
-            allocations: true,
-          },
-        },
-      },
-    });
-
-    if (!hall) {
-      return res.status(404).json({ message: "Hall not found." });
-    }
-
-    const linkedSeats = hall.seats.filter(
-      (seat) =>
-        seat.bookingSeats.length > 0 ||
-        seat.allocations.length > 0,
-    );
-
-    if (linkedSeats.length > 0) {
-      return res.status(409).json({
-        message:
-          "Cannot reset seats because some seats are linked to bookings or allocations.",
-      });
-    }
-
-    const result = await prisma.seat.deleteMany({
-      where: { hallId: hall.id },
-    });
+    const result = await prisma.$transaction(async tx => {
+      const hall = await tx.hall.findUnique({ where: { id: req.params.hallId }, select: { id: true } });
+      if (!hall) return null;
+      if (req.body?.expectedSeatCount !== undefined && await tx.seat.count({ where: { hallId: hall.id } }) !== req.body.expectedSeatCount) throw new ReservationConflict("The seating layout changed. Review the reset again.");
+      if (await tx.seat.count({ where: linkedSeatFilter(hall.id) })) throw new ReservationConflict("Cannot reset seats because some seats are linked to bookings or allocations.");
+      await cancelAffectedScreenings(tx, { hallId: hall.id }, req.body?.cancellation, req.user.id);
+      return tx.seat.deleteMany({ where: { hallId: hall.id } });
+    }, { isolationLevel: "Serializable", timeout: 60000 });
+    if (!result) return res.status(404).json({ message: "Hall not found." });
 
     return res.json({
       message: `${result.count} seats removed successfully.`,
     });
   } catch (error) {
+    if (error instanceof ReservationConflict || ["P2034", "P2003"].includes(error.code)) return res.status(409).json({ message: error instanceof ReservationConflict ? error.message : "The seating layout or reservations changed. Review and try again." });
     console.error("Seat reset failed:", error.code ?? error.name);
     return res.status(500).json({ message: "Could not reset seats." });
   }

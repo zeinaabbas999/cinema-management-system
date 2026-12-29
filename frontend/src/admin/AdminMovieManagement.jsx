@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
 import { useDialog } from "../components/dialogContext";
-import { confirmScreeningCancellation } from "./confirmScreeningCancellation";
+import { confirmScreeningCancellation, screeningDetails } from "./confirmScreeningCancellation";
 
 const EMPTY_FORM = {
   title: "",
@@ -229,13 +229,17 @@ export default function AdminMovieManagement({ token }) {
   }
 
   async function handleDelete(movie) {
-    if (!await showDialog({ title: "Delete movie?", message: `Delete ${movie.title}? This cannot be undone.`, confirmLabel: "Delete movie" })) {
-      return;
-    }
-
     try {
       setError("");
       setMessage("");
+      const impact = await apiRequest(`${API_URL}/${movie.id}/cancellation-impact`);
+      if (impact.relatedShowtimes > 0) {
+        const archived = movie.status === "ARCHIVED";
+        const archiveInstead = await showDialog({ title: `Cannot delete ${movie.title}`, message: `This movie has ${impact.relatedShowtimes} linked showtime(s). Its schedule and booking history must be preserved. ${archived ? "The movie is already archived." : "Archiving is available instead, with customer notifications for upcoming cancellations."}`, details: screeningDetails(impact.screenings), ...(archived ? { dismissOnly: true } : { confirmLabel: "Archive instead" }) });
+        if (archiveInstead && !archived) await handleArchive(movie.id);
+        return;
+      }
+      if (!await showDialog({ title: `Delete ${movie.title}?`, message: "This permanently removes the movie from the catalog. There are no linked showtimes. This cannot be undone.", confirmLabel: "Delete movie" })) return;
       await apiRequest(`${API_URL}/${movie.id}`, {
         method: "DELETE",
       });
