@@ -14,10 +14,10 @@ async function request(path, token, options = {}) {
   if (!r.ok) throw new Error(data.message || "Could not complete request.");
   return data;
 }
-export default function AdminBookingManagement({ token, role }) {
-  return <BookingManagement key={token ?? ""} token={token} role={role} />;
+export default function AdminBookingManagement({ token, role, showtimeId = "", onNavigate }) {
+  return <BookingManagement key={token ?? ""} token={token} role={role} showtimeId={showtimeId} onNavigate={onNavigate} />;
 }
-function BookingManagement({ token, role }) {
+function BookingManagement({ token, role, showtimeId, onNavigate }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [date, setDate] = useState("");
@@ -29,11 +29,11 @@ function BookingManagement({ token, role }) {
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
-    request("/api/admin/bookings?" + new URLSearchParams(query), token, { signal: controller.signal })
+    request("/api/admin/bookings?" + new URLSearchParams({ ...query, showtimeId }), token, { signal: controller.signal })
       .then(data => { if (!controller.signal.aborted) setResult({ query, reload, data }); })
       .catch(error => { if (!controller.signal.aborted) setResult({ query, reload, error: error.message }); });
     return () => controller.abort();
-  }, [query, reload, token]);
+  }, [query, reload, token, showtimeId]);
   if (!token) return <p>Sign in with an authorized staff account.</p>;
   const current = result?.query === query && result.reload === reload ? result : null;
   const page = current?.data;
@@ -41,6 +41,10 @@ function BookingManagement({ token, role }) {
   function changePage(n) { setSelectedId(null); setQuery(q => ({ ...q, page: n })); }
   return <section>
     <header className="admin-page-heading"><h1>Booking Management</h1></header>
+    {showtimeId && <div className="admin-panel-heading">
+      <p>{page?.screening ? `${page.screening.movie.title} · ${page.screening.hall.name} · ${dateTime.format(new Date(page.screening.startTime))} (Cairo time)` : "Selected screening"}</p>
+      <button type="button" onClick={() => onNavigate?.("bookings")}>View all bookings</button>
+    </div>}
     <form className="booking-filters" onSubmit={apply}>
       <label>Search bookings <input value={search} maxLength={254} onChange={e => setSearch(e.target.value)} placeholder="Booking ID, customer or movie" /></label>
       <label>Status <select value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option>{states.map(s => <option key={s}>{s}</option>)}</select></label>

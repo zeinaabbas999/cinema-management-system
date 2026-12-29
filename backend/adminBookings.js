@@ -54,15 +54,16 @@ function fail(res, error) {
   return res.status(500).json({ message: "Could not load bookings." });
 }
 adminBookings.get("/", async (req, res) => {
-  const { search = "", status = "", date = "", page = "1", review = "", payment = "" } = req.query;
+  const { search = "", status = "", date = "", page = "1", review = "", payment = "", showtimeId = "" } = req.query;
   if (typeof search !== "string" || search.length > 254 || typeof status !== "string" ||
       (status && !statuses.includes(status)) || typeof date !== "string" || (date && !validDate(date)) ||
-      typeof page !== "string" || !/^\d+$/.test(page) || Number(page) < 1 || Number(page) > 100000 || !["", "true"].includes(review) || !["", "PENDING", "SUCCESS", "FAILED", "REFUNDED", "REVIEW", "NONE"].includes(payment)) {
+      typeof page !== "string" || !/^\d+$/.test(page) || Number(page) < 1 || Number(page) > 100000 || !["", "true"].includes(review) || !["", "PENDING", "SUCCESS", "FAILED", "REFUNDED", "REVIEW", "NONE"].includes(payment) || typeof showtimeId !== "string" || showtimeId.length > 100) {
     return res.status(400).json({ message: "Invalid booking filters." });
   }
   const term = search.trim();
   const contains = { contains: term, mode: "insensitive" };
   const where = {};
+  if (showtimeId) where.showtimeId = showtimeId;
   if (status) where.status = status;
   if (date) {
     const next = new Date(Date.parse(date + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
@@ -73,6 +74,8 @@ adminBookings.get("/", async (req, res) => {
     { showtime: { movie: { title: contains } } },
   ];
   try {
+    const screening = showtimeId ? await prisma.showtime.findUnique({ where: { id: showtimeId }, select: { id: true, startTime: true, status: true, movie: { select: { title: true } }, hall: { select: { name: true } } } }) : null;
+    if (showtimeId && !screening) return res.status(404).json({ message: "Showtime not found." });
     if (payment === "NONE") where.payments = { none: {} };
     else if (payment && payment !== "REVIEW") where.payments = { some: { status: payment } };
     if (review === "true" || payment === "REVIEW") {
@@ -90,7 +93,7 @@ adminBookings.get("/", async (req, res) => {
       prisma.booking.count({ where }),
       prisma.booking.findMany({ where, select: fields, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: (pageNumber - 1) * pageSize, take: pageSize }),
     ], { isolationLevel: "RepeatableRead" });
-    return res.json({ bookings: bookings.map(serialize), total, page: pageNumber, pageSize });
+    return res.json({ bookings: bookings.map(serialize), total, page: pageNumber, pageSize, screening });
   } catch (error) { return fail(res, error); }
 });
 adminBookings.get("/:bookingId", async (req, res) => {

@@ -60,6 +60,17 @@ test("admin booking management", { skip: !url && "Set TEST_DATABASE_URL to a sep
     assert.equal((await request(route+"?search="+ids.buyer)).data.total,2);
     assert.equal((await request(route+"?search="+ids.booking)).data.total,1);
     assert.equal((await request(route+"?search="+ids.movie+"&page=2")).data.bookings.length,0);
+    const screening = await request(route + "?showtimeId=" + ids.showtime, ids.staff);
+    assert.equal(screening.status, 200);
+    assert.equal(screening.data.screening.id, ids.showtime);
+    assert.deepEqual(new Set(screening.data.bookings.map(b => b.id)), new Set([ids.booking, ids.pending]));
+    assert.equal((await request(route + "?showtimeId=" + randomUUID())).status, 404);
+    const otherScreening = await prisma.showtime.create({ data: { movieId: ids.movie, hallId: ids.hall, startTime: new Date(start.getTime() + 7200000), endTime: new Date(start.getTime() + 12600000), basePrice: "120.50" } });
+    try {
+      const empty = await request(route + "?showtimeId=" + otherScreening.id);
+      assert.equal(empty.status, 200);
+      assert.equal(empty.data.total, 0);
+    } finally { await prisma.showtime.delete({ where: { id: otherScreening.id } }); }
   });
   await t.test("returns booking details and payment status",async()=>{
     const r=await request(route+"/"+ids.booking);

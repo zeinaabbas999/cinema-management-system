@@ -13,7 +13,7 @@ const EMPTY_FORM = {
   basePrice: "",
 };
 
-export default function ShowtimeScheduling({ token }) {
+export default function ShowtimeScheduling({ token, onNavigate }) {
   const showDialog = useDialog();
   const [showtimes, setShowtimes] = useState([]);
   const [movies, setMovies] = useState([]);
@@ -288,8 +288,10 @@ export default function ShowtimeScheduling({ token }) {
                   <td className="table-amount">{Number(showtime.basePrice).toFixed(2)}</td>
                   <td><StatusBadge status={showtime.status} /></td>
                   <td>
+                    <div className="admin-actions">
+                      <button type="button" disabled={saving} onClick={() => onNavigate?.("bookings?showtime=" + encodeURIComponent(showtime.id))}>View bookings</button>
                     {showtime.status === "SCHEDULED" && new Date(showtime.endTime) > new Date() && (
-                      <div className="admin-actions">
+                      <>
                       <button
                         type="button"
                         disabled={saving}
@@ -298,8 +300,9 @@ export default function ShowtimeScheduling({ token }) {
                         Edit
                       </button>
                       <button type="button" className="admin-danger" disabled={saving} onClick={() => cancelShowtime(showtime)}>Deactivate</button>
-                      </div>
+                      </>
                     )}
+                    </div>
                   </td>
                 </tr>
               ))}
