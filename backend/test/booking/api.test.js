@@ -78,6 +78,13 @@ test("seat selection and booking API", {
   await t.test("unknown showtime returns 404", async () => {
     assert.equal((await getSeats(randomUUID())).status, 404);
   });
+  await t.test("coming-soon movies cannot be booked even if a screening is scheduled", async () => {
+    await prisma.movie.update({ where: { id: movieId }, data: { status: "COMING_SOON" } });
+    try {
+      assert.equal((await getSeats()).status, 404);
+      assert.equal((await reserve([seatIds[0]])).status, 404);
+    } finally { await prisma.movie.update({ where: { id: movieId }, data: { status: "NOW_SHOWING" } }); }
+  });
   await t.test("requires authentication and rejects wrong-hall and duplicate seats", async () => {
     assert.equal((await reserve([seatIds[0]], null)).status, 401);
     assert.equal((await reserve([seatIds[3]])).status, 400);

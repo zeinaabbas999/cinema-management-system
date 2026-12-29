@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import CustomerLayout from "./layouts/CustomerLayout";
 import MovieBrowsing from "./movies/MovieBrowsing";
 import MovieDetails from "./movies/MovieDetails";
+import UpcomingMovies from "./movies/UpcomingMovies";
 import PublicSnackMenu from "./snacks/PublicSnackMenu";
 import LoginForm from "./LoginForm";
 import RegisterForm from "./RegisterForm";
@@ -239,12 +240,14 @@ function App() {
       <h1>Admin access required</h1>
       <button type="button" onClick={() => navigate("/")}>Back to home</button>
     </section>;
+  } else if (pathname === "/movies/upcoming") {
+    page = <UpcomingMovies onOpenMovie={movieId => navigate("/movies/" + encodeURIComponent(movieId) + "?from=upcoming")} />;
   } else if (pathname === "/" || pathname === "/movies") {
     page = <MovieBrowsing key={pathname} initialView={pathname === "/" ? "home" : "catalog"}
       onOpenMovie={openMovie} onViewMovies={() => navigate("/movies")} />;
   } else if (movieRoute) {
     page = <MovieDetails key={location} movieId={movieRoute[1]} initialDate={params.get("date")}
-      onBack={() => navigate("/movies")} onBookShowtime={openSeats} />;
+      onBack={status => navigate(params.get("from") === "upcoming" || status === "COMING_SOON" ? "/movies/upcoming" : "/movies")} onBookShowtime={openSeats} />;
   } else if (seatRoute) {
     const movieId = params.get("movie");
     page = <section className="cinema-container seat-page">

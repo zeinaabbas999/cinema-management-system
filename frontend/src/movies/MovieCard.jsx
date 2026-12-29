@@ -8,7 +8,7 @@ export default function MovieCard({ movie, onOpenMovie }) {
     <article className="movie-card">
       <h3>
         <button type="button" className="movie-card-link" onClick={() => onOpenMovie(movie.id)}
-          aria-label={"View showtimes for " + movie.title}>
+          aria-label={(movie.status === "COMING_SOON" ? "View details for " : "View showtimes for ") + movie.title}>
           <span className="movie-poster">
             {poster ? <img src={poster} alt="" loading="lazy" /> : <span>CNC</span>}
           </span>
