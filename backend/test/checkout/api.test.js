@@ -23,6 +23,7 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
       await new Promise((resolve,reject) => { server.close(e => e ? reject(e) : resolve()); server.closeAllConnections(); });
       const booking = { showtimeId: ids.showtime };
       await prisma.$transaction([
+        prisma.auditLog.deleteMany({where:{actorId:{in:[ids.buyer,ids.other]}}}),
         prisma.ticket.deleteMany({where:{bookingSeat:{booking}}}),
         prisma.payment.deleteMany({where:{booking}}),
         prisma.snackOrder.deleteMany({where:{booking}}),

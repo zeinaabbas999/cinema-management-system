@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
+import "./AdminRefinements.css";
 
 const money = new Intl.NumberFormat("en-EG", { style: "currency", currency: "EGP" });
 const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
@@ -12,15 +13,15 @@ async function request(path, token, options = {}) {
   if (!r.ok) throw new Error(data.message || "Could not complete request.");
   return data;
 }
-export default function AdminBookingManagement({ token }) {
-  return <BookingManagement key={token ?? ""} token={token} />;
+export default function AdminBookingManagement({ token, role }) {
+  return <BookingManagement key={token ?? ""} token={token} role={role} />;
 }
-function BookingManagement({ token }) {
+function BookingManagement({ token, role }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [date, setDate] = useState("");
-  const [review, setReview] = useState(false);
-  const [query, setQuery] = useState({ search: "", status: "", date: "", review: "", page: 1 });
+  const [payment, setPayment] = useState("");
+  const [query, setQuery] = useState({ search: "", status: "", date: "", payment: "", page: 1 });
   const [result, setResult] = useState(null);
   const [reload, setReload] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
@@ -35,7 +36,7 @@ function BookingManagement({ token }) {
   if (!token) return <p>Sign in with an authorized staff account.</p>;
   const current = result?.query === query && result.reload === reload ? result : null;
   const page = current?.data;
-  function apply(e) { e.preventDefault(); setSelectedId(null); setQuery({ search, status, date, review: review ? "true" : "", page: 1 }); }
+  function apply(e) { e.preventDefault(); setSelectedId(null); setQuery({ search, status, date, payment, page: 1 }); }
   function changePage(n) { setSelectedId(null); setQuery(q => ({ ...q, page: n })); }
   return <section>
     <header className="admin-page-heading"><h1>Booking Management</h1></header>
@@ -43,10 +44,10 @@ function BookingManagement({ token }) {
       <label>Search bookings <input value={search} maxLength={254} onChange={e => setSearch(e.target.value)} placeholder="Booking ID, customer or movie" /></label>
       <label>Status <select value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option>{states.map(s => <option key={s}>{s}</option>)}</select></label>
       <label>Showtime date <input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
-      <label><input type="checkbox" checked={review} onChange={e => setReview(e.target.checked)} /> Payment requires review</label>
+      <label>Payment status <select value={payment} onChange={e => setPayment(e.target.value)}><option value="">All payments</option><option value="REVIEW">Requires review</option><option value="PENDING">Pending</option><option value="SUCCESS">Successful</option><option value="FAILED">Failed</option><option value="REFUNDED">Refunded</option><option value="NONE">No payment</option></select></label>
       <div className="admin-actions">
         <button type="submit">Apply filters</button>
-        <button type="button" onClick={() => { setSearch(""); setStatus(""); setDate(""); setReview(false); setSelectedId(null); setQuery({ search: "", status: "", date: "", review: "", page: 1 }); }}>Clear filters</button>
+        <button type="button" onClick={() => { setSearch(""); setStatus(""); setDate(""); setPayment(""); setSelectedId(null); setQuery({ search: "", status: "", date: "", payment: "", page: 1 }); }}>Clear filters</button>
       </div>
     </form>
     {!current && <p role="status">Loading bookings…</p>}
@@ -64,10 +65,10 @@ function BookingManagement({ token }) {
         <button type="button" disabled={query.page * page.pageSize >= page.total} onClick={() => changePage(query.page + 1)}>Next</button>
       </nav>
     </>}
-    {selectedId && <BookingDetails key={selectedId} bookingId={selectedId} token={token} onClose={() => setSelectedId(null)} onChanged={() => setReload(n => n + 1)} />}
+    {selectedId && <BookingDetails key={selectedId} bookingId={selectedId} token={token} role={role} onClose={() => setSelectedId(null)} onChanged={() => setReload(n => n + 1)} />}
   </section>;
 }
-function BookingDetails({ bookingId, token, onClose, onChanged }) {
+function BookingDetails({ bookingId, token, role, onClose, onChanged }) {
   const [booking, setBooking] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
@@ -96,6 +97,22 @@ function BookingDetails({ bookingId, token, onClose, onChanged }) {
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
+  async function review(action, paymentId) {
+    if (busy) return;
+    const warning = action === "CONFIRM" ? "Confirm only after reviewing the verified payment and original booking selection." : action === "DENY" ? "Deny this booking, release its remaining seats and notify the customer. The payment will remain flagged until its refund is recorded." : "Record this refund only after confirming it was processed in Paymob Test. This button does not initiate a refund.";
+    if (!window.confirm(warning)) return;
+    const reason = window.prompt("Reason for this decision");
+    if (!reason?.trim()) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const result = await request(`/api/admin/bookings/${encodeURIComponent(bookingId)}/review`, token, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, reason: reason.trim(), confirmed: true, paymentId }) });
+      setMessage(result.message);
+      onChanged();
+      const data = await request("/api/admin/bookings/" + encodeURIComponent(bookingId), token);
+      setBooking(data.booking);
+    } catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
   const canCancel = booking && !booking.paymentRequiresReview && ["PENDING", "CONFIRMED"].includes(booking.status) && booking.showtime.status === "SCHEDULED" && new Date(booking.showtime.startTime).getTime() - now >= 24 * 60 * 60 * 1000;
   return <section className="admin-panel admin-booking-details" aria-labelledby="admin-booking-details">
     <div className="admin-panel-heading">
@@ -107,10 +124,15 @@ function BookingDetails({ bookingId, token, onClose, onChanged }) {
       <dl className="admin-details"><dt>Reference</dt><dd>{booking.id}</dd><dt>Customer</dt><dd>{booking.user.name} ({booking.user.email})</dd><dt>Movie and hall</dt><dd>{booking.showtime.movie.title} · {booking.showtime.hall.name}</dd><dt>Showtime</dt><dd>{dateTime.format(new Date(booking.showtime.startTime))}</dd><dt>Seats</dt><dd>{seats(booking)}</dd><dt>Total</dt><dd>{money.format(Number(booking.totalAmount))}</dd><dt>Status</dt><dd><StatusBadge status={booking.status} /></dd></dl>
       <h3>Payments</h3>
       {booking.paymentRequiresReview && <p role="alert">{booking.status === "CONFIRMED" ? "More than one successful payment was recorded for this booking." : "Paymob reported a successful payment, but this booking was not confirmed."} Review the payment in Paymob Test before taking further action.</p>}
+      {role === "ADMIN" && booking.paymentRequiresReview && ["PENDING", "EXPIRED"].includes(booking.status) && <div className="admin-actions">
+        <button type="button" disabled={busy} onClick={() => review("CONFIRM")}>Confirm booking</button>
+        <button type="button" className="admin-danger" disabled={busy} onClick={() => review("DENY")}>Deny booking</button>
+      </div>}
       {!booking.payments.length ? <p>No payments recorded.</p> : <ul>{booking.payments.map(p => <li key={p.id}>
         {p.status} · {p.method} · {money.format(Number(p.amount))}
         {p.paymobOrderId && <><br />Paymob order: {p.paymobOrderId}</>}
         {p.paymobTransactionId && <><br />Paymob transaction: {p.paymobTransactionId}</>}
+        {role === "ADMIN" && booking.paymentRequiresReview && ["CONFIRMED", "CANCELLED"].includes(booking.status) && p.method === "PAYMOB_CARD" && p.status === "SUCCESS" && p.paymobTransactionId && <div><button type="button" disabled={busy} onClick={() => review("RECORD_REFUND", p.id)}>Record verified refund</button></div>}
       </li>)}</ul>}
       {canCancel && !confirm && <button type="button" disabled={busy} onClick={() => setConfirm(true)}>Cancel booking</button>}
       {confirm && <><p>Cancel this booking and release its seats?</p><div className="admin-actions">

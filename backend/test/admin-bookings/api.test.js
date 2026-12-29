@@ -16,6 +16,7 @@ test("admin booking management", { skip: !url && "Set TEST_DATABASE_URL to a sep
       await new Promise((resolve,reject)=>{server.close(e=>e?reject(e):resolve());server.closeAllConnections();});
       await prisma.$transaction([
         prisma.auditLog.deleteMany({where:{actorId:{in:[ids.admin,ids.staff]}}}),
+        prisma.ticket.deleteMany({where:{bookingSeat:{bookingId:{in:[ids.booking,ids.pending]}}}}),
         prisma.notification.deleteMany({where:{userId:ids.buyer}}),
         prisma.payment.deleteMany({where:{bookingId:{in:[ids.booking,ids.pending]}}}),
         prisma.seatAllocation.deleteMany({where:{showtimeId:ids.showtime}}),
@@ -31,8 +32,8 @@ test("admin booking management", { skip: !url && "Set TEST_DATABASE_URL to a sep
   });
   await once(server,"listening");
   const base="http://127.0.0.1:"+server.address().port+"/api";
-  async function request(path,user=ids.admin,method="GET"){
-    const response=await fetch(base+path,{method,headers:user?{Authorization:"Bearer "+jwt.sign({},process.env.JWT_SECRET,{subject:user})}:{}});
+  async function request(path,user=ids.admin,method="GET",body){
+    const response=await fetch(base+path,{method,headers:{...(user?{Authorization:"Bearer "+jwt.sign({},process.env.JWT_SECRET,{subject:user})}:{}),...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
     return {status:response.status,data:await response.json()};
   }
   await prisma.user.createMany({data:[{id:ids.admin,role:"ADMIN"},{id:ids.staff,role:"STAFF"},{id:ids.buyer,role:"CUSTOMER"}].map(u=>({...u,name:"Customer "+u.id,email:u.id+"@example.test",passwordHash:"unused"}))});
@@ -99,5 +100,29 @@ test("admin booking management", { skip: !url && "Set TEST_DATABASE_URL to a sep
     const r=await request(route+"/"+ids.booking,ids.staff);
     assert.equal(r.data.booking.status,"CANCELLED");assert.equal(r.data.booking.payments[0].status,"REFUNDED");
     assert.equal(await prisma.seatAllocation.count({where:{bookingId:ids.booking}}),0);
+  });
+  await t.test("administrator can confirm only a verified selection and record a reviewed refund", async () => {
+    const path = route + "/" + ids.pending + "/review";
+    const confirmation = { action: "CONFIRM", confirmed: true, reason: "Verified test payment" };
+    assert.equal((await request(path, ids.staff, "POST", confirmation)).status, 403);
+    assert.equal((await request(path, ids.admin, "POST", confirmation)).status, 409);
+    const payment = await prisma.payment.findFirst({ where: { bookingId: ids.pending, status: "SUCCESS" } });
+    await prisma.auditLog.create({ data: { actorId: ids.admin, action: "PAYMOB_CHECKOUT_STARTED", entityType: "Payment", entityId: payment.id, details: { seatIds: [ids.seat2], snacks: [] } } });
+    assert.equal((await request(path, ids.admin, "POST", confirmation)).status, 200);
+    assert.equal((await request(route + "/" + ids.pending)).data.booking.status, "CONFIRMED");
+    assert.equal(await prisma.ticket.count({ where: { bookingSeat: { bookingId: ids.pending } } }), 1);
+    assert.equal((await request(path, ids.admin, "POST", confirmation)).status, 409);
+    const duplicate = await prisma.payment.create({ data: { bookingId: ids.pending, amount: "120.50", method: "PAYMOB_CARD", status: "SUCCESS", paymobTransactionId: randomUUID(), paidAt: new Date() } });
+    assert.equal((await request(path, ids.admin, "POST", { action: "RECORD_REFUND", confirmed: true, reason: "Verified test refund", paymentId: duplicate.id })).status, 200);
+    assert.equal((await request(route + "/" + ids.pending)).data.booking.paymentRequiresReview, false);
+    await prisma.booking.update({ where: { id: ids.booking }, data: { status: "EXPIRED", cancelledAt: null } });
+    const deniedPayment = await prisma.payment.create({ data: { bookingId: ids.booking, amount: "120.50", method: "PAYMOB_CARD", status: "SUCCESS", paymobTransactionId: randomUUID() } });
+    const denyPath = route + "/" + ids.booking + "/review";
+    assert.equal((await request(denyPath, ids.admin, "POST", { action: "DENY", confirmed: true, reason: "Original selection unverifiable" })).status, 200);
+    const denied = (await request(route + "/" + ids.booking)).data.booking;
+    assert.equal(denied.status, "CANCELLED");
+    assert.equal(denied.paymentRequiresReview, true);
+    assert.equal((await request(denyPath, ids.admin, "POST", { action: "RECORD_REFUND", confirmed: true, reason: "Refund checked", paymentId: deniedPayment.id })).status, 200);
+    assert.equal((await request(route + "/" + ids.booking)).data.booking.paymentRequiresReview, false);
   });
 });

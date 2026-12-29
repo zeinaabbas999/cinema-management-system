@@ -143,7 +143,7 @@ checkout.post("/paymob-test", async (req, res) => {
       if (!locked.count) throw new Problem(409, "Your seat hold is no longer available.");
       const allocations = await tx.seatAllocation.updateMany({ where: { bookingId: booking.id, status: "HELD", expiresAt: { gt: new Date() } }, data: { expiresAt: verificationDeadline } });
       if (allocations.count !== quote.ids.size) throw new Problem(409, "Your seat hold is no longer available.");
-      await tx.payment.create({ data: {
+      const payment = await tx.payment.create({ data: {
         bookingId: booking.id,
         amount: total,
         method: "PAYMOB_CARD",
@@ -151,6 +151,7 @@ checkout.post("/paymob-test", async (req, res) => {
         paymobOrderId: checkoutSession.orderId,
         paymobIntegrationId: Number(process.env.PAYMOB_INTEGRATION_ID),
       } });
+      await tx.auditLog.create({ data: { actorId: req.user.id, action: "PAYMOB_CHECKOUT_STARTED", entityType: "Payment", entityId: payment.id, details: { seatIds: [...quote.ids].sort(), snacks: (current.snackOrder?.items ?? []).map(item => `${item.snackId}:${item.quantity}:${item.unitPrice.toFixed(2)}`).sort() } } });
       return verificationDeadline;
     });
     return res.json({ checkoutUrl: checkoutSession.checkoutUrl, total: total.toFixed(2), holdExpiresAt });
@@ -281,3 +282,5 @@ async function paymobWebhook(req, res) {
 
 module.exports = checkout;
 module.exports.paymobWebhook = paymobWebhook;
+module.exports.validateHoldAndPrice = validateHoldAndPrice;
+module.exports.confirmSeatsAndIssueTickets = confirmSeatsAndIssueTickets;

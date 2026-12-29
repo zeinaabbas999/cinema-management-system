@@ -213,7 +213,7 @@ function App() {
     const Screen = pages.find(({ to }) => to === adminPath)?.Screen;
     return (
       <AdminLayout user={session.user} pages={pages} path={adminPath} onNavigate={navigate} onLogout={logout}>
-        {Screen ? <Screen key={adminPath} token={token} onNavigate={(target) => navigate("/admin/" + target)} /> : (
+        {Screen ? <Screen key={adminPath} token={token} role={role} onNavigate={(target) => navigate("/admin/" + target)} /> : (
           <section><h1>Page unavailable</h1><p>This admin page is unavailable for your account.</p></section>
         )}
       </AdminLayout>
