@@ -7,6 +7,7 @@ import { useReservationSeconds } from "./components/useReservationSeconds";
 import ReleaseReservationButton from "./components/ReleaseReservationButton";
 import { compareSnackNames } from "./snacks/snackCatalog";
 import { useDialog } from "./components/dialogContext";
+import "./components/CounterPayment.css";
 
 export default function Checkout({ bookingId, token, role, onBack }) {
   return <CheckoutContent key={bookingId + ":" + token} bookingId={bookingId} token={token} role={role} onBack={onBack} />;
@@ -183,7 +184,7 @@ function CheckoutContent({ bookingId, token, role, onBack }) {
           {snacksDirty && <p>Save your snack selection before continuing to payment.</p>}
           {quoteRefreshing && <button type="button" onClick={() => setRefresh(value => value + 1)}>Refresh booking total</button>}
         </section>}
-        {staff && pending && !paymentInProgress && !paymentRequiresReview && (counterAvailable ? <section>
+        {staff && pending && !paymentInProgress && !paymentRequiresReview && (counterAvailable ? <section className="counter-payment">
           <h3>Counter payment</h3>
           <label>Payment method <select value={counterMethod} disabled={busy} onChange={event => setCounterMethod(event.target.value)}><option value="CASH">Cash</option><option value="CARD">Card terminal</option></select></label>
           <div className="customer-actions">
