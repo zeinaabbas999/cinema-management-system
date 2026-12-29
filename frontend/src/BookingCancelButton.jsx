@@ -1,18 +1,15 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { canCancelBooking, cancellationDeadline } from "./cancellationPolicy";
+import { useDialog } from "./components/dialogContext";
 
 const showtimeFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo",
 });
 
 export default function BookingCancelButton({ booking, token, onCancelled }) {
-  const headingId = useId();
+  const showDialog = useDialog();
   const submittingRequest = useRef(false);
-  const trigger = useRef(null);
-  const panelHeading = useRef(null);
-  const returnFocus = useRef(false);
   const [now, setNow] = useState(() => Date.now());
-  const [showPanel, setShowPanel] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -36,24 +33,14 @@ export default function BookingCancelButton({ booking, token, onCancelled }) {
     return () => clearTimeout(timeout);
   }, [deadline]);
 
-  useEffect(() => {
-    if (showPanel) panelHeading.current?.focus();
-    else if (returnFocus.current) {
-      returnFocus.current = false;
-      trigger.current?.focus();
-    }
-  }, [showPanel]);
-
   if (confirmation) return <p role="status">{confirmation}</p>;
   if (!token || !canCancelBooking(booking, now)) return null;
 
-  function openPanel() {
-    const openedAt = Date.now();
-    setNow(openedAt);
-    if (!canCancelBooking(booking, openedAt)) return;
+  async function openPanel() {
+    if (!canCancelBooking(booking, now)) return;
     setError("");
-    returnFocus.current = true;
-    setShowPanel(true);
+    const screening = `${booking.showtime.movie?.title || "Booking " + booking.id} · ${showtimeFormat.format(new Date(booking.showtime.startTime))} (Cairo time)`;
+    if (await showDialog({ title: "Cancel this booking?", message: `${screening}. Confirming cancellation releases your seats. You can cancel at least 24 hours before the scheduled showtime. If a simulated payment succeeded, it will be marked as refunded. No money is returned.`, confirmLabel: "Confirm cancellation", cancelLabel: "Keep booking" })) await confirmCancellation();
   }
 
   async function confirmCancellation() {
@@ -91,26 +78,8 @@ export default function BookingCancelButton({ booking, token, onCancelled }) {
 
   return (
     <div className="booking-cancel">
-      {!showPanel ? (
-        <button type="button" className="booking-cancel-trigger" ref={trigger} onClick={openPanel}>Cancel booking</button>
-      ) : (
-        <section aria-labelledby={headingId}>
-          <h4 id={headingId} ref={panelHeading} tabIndex={-1}>Cancel this booking?</h4>
-          <p>{booking.showtime.movie?.title || "Booking " + booking.id} · {showtimeFormat.format(new Date(booking.showtime.startTime))} (Cairo time)</p>
-          <ul>
-            <li>You can cancel at least 24 hours before the scheduled showtime.</li>
-            <li>Confirming cancellation releases your seats.</li>
-            <li>If a simulated payment succeeded, it will be marked as refunded. No money is returned.</li>
-          </ul>
-          <div className="customer-actions">
-            <button type="button" className="nav-secondary" disabled={submitting} onClick={() => setShowPanel(false)}>Keep booking</button>
-            <button type="button" disabled={submitting} onClick={confirmCancellation}>
-              {submitting ? "Cancelling…" : "Confirm cancellation"}
-            </button>
-          </div>
-          {error && <p role="alert">{error}</p>}
-        </section>
-      )}
+      <button type="button" className="booking-cancel-trigger" disabled={submitting} onClick={openPanel}>{submitting ? "Cancelling…" : "Cancel booking"}</button>
+      {error && <p role="alert">{error}</p>}
     </div>
   );
 }

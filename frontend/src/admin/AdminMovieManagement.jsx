@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
+import { useDialog } from "../components/dialogContext";
 
 const EMPTY_FORM = {
   title: "",
@@ -17,6 +18,7 @@ const EMPTY_FORM = {
 const API_URL = "/api/admin/movies";
 
 export default function AdminMovieManagement({ token }) {
+  const showDialog = useDialog();
   const [movies, setMovies] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [posterFile, setPosterFile] = useState(null);
@@ -176,7 +178,7 @@ export default function AdminMovieManagement({ token }) {
   }
 
   async function handleArchive(movieId) {
-    if (!window.confirm("Are you sure you want to archive this movie?")) {
+    if (!await showDialog({ title: "Archive movie?", message: "The movie will be removed from the public catalog.", confirmLabel: "Archive movie" })) {
       return;
     }
 
@@ -194,10 +196,7 @@ export default function AdminMovieManagement({ token }) {
   }
 
   async function handleRestore(movie) {
-    const status = window.prompt(
-      "Restore as COMING_SOON or NOW_SHOWING?",
-      "COMING_SOON",
-    );
+    const status = await showDialog({ title: "Restore movie", message: `Choose the status for ${movie.title}.`, confirmLabel: "Restore movie", input: { label: "Movie status", defaultValue: "COMING_SOON", choices: [{ value: "COMING_SOON", label: "Coming soon" }, { value: "NOW_SHOWING", label: "Now showing" }] } });
 
     if (status === null) return;
 
@@ -223,7 +222,7 @@ export default function AdminMovieManagement({ token }) {
   }
 
   async function handleDelete(movie) {
-    if (!window.confirm(`Delete "${movie.title}"? This cannot be undone.`)) {
+    if (!await showDialog({ title: "Delete movie?", message: `Delete ${movie.title}? This cannot be undone.`, confirmLabel: "Delete movie" })) {
       return;
     }
 

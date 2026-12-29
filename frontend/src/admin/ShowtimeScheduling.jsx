@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
 import { toCairoDateTime, fromCairoDateTime, cairoShowtimeFormat } from "./cairoShowtime";
+import { useDialog } from "../components/dialogContext";
 
 const API_URL = "/api/admin/showtimes";
 
@@ -13,6 +14,7 @@ const EMPTY_FORM = {
 };
 
 export default function ShowtimeScheduling({ token }) {
+  const showDialog = useDialog();
   const [showtimes, setShowtimes] = useState([]);
   const [movies, setMovies] = useState([]);
   const [halls, setHalls] = useState([]);
@@ -149,11 +151,10 @@ export default function ShowtimeScheduling({ token }) {
   }
 
   async function cancelShowtime(showtime) {
-    const reason = window.prompt("Reason for cancelling this showtime (customers will see this message):");
-    if (!reason?.trim()) return;
     const count = showtime._count?.bookings ?? 0;
     const waitlist = showtime._count?.waitlist ?? 0;
-    if (!window.confirm(`Cancel ${showtime.movie.title}? This will affect up to ${count} booking(s) and ${waitlist} waitlist request(s). Seats will be released and customers notified. Successful Paymob Test payments must be reviewed for refund.`)) return;
+    const reason = await showDialog({ title: `Deactivate ${showtime.movie.title}?`, message: `This will affect up to ${count} booking(s) and ${waitlist} waitlist request(s). Seats will be released and customers notified. Successful Paymob Test payments must be reviewed for refund.`, input: { label: "Cancellation reason (visible to customers)", multiline: true }, confirmLabel: "Deactivate showtime", cancelLabel: "Keep showtime" });
+    if (!reason) return;
     setSaving(true); setError(""); setMessage("");
     try {
       const data = await apiRequest(`${API_URL}/${showtime.id}/cancel`, { method: "POST", body: JSON.stringify({ reason: reason.trim(), confirmed: true }) });

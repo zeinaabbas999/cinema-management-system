@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
+import { useDialog } from "../components/dialogContext";
 
 const EMPTY_FORM = {
   name: "",
@@ -23,6 +24,7 @@ const ORDER_STATUSES = [
 ];
 
 export default function AdminSnackManagement({ token }) {
+  const showDialog = useDialog();
   const [snacks, setSnacks] = useState([]);
   const [orders, setOrders] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -191,7 +193,7 @@ export default function AdminSnackManagement({ token }) {
   }
 
   async function handleDelete(snack) {
-    if (!window.confirm(`Delete "${snack.name}"? This cannot be undone.`)) {
+    if (!await showDialog({ title: "Delete snack?", message: `Delete ${snack.name}? This cannot be undone.`, confirmLabel: "Delete snack" })) {
       return;
     }
 

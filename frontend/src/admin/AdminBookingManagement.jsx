@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
 import "./AdminRefinements.css";
+import { useDialog } from "../components/dialogContext";
 
 const money = new Intl.NumberFormat("en-EG", { style: "currency", currency: "EGP" });
 const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
@@ -69,12 +70,12 @@ function BookingManagement({ token, role }) {
   </section>;
 }
 function BookingDetails({ bookingId, token, role, onClose, onChanged }) {
+  const showDialog = useDialog();
   const [booking, setBooking] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState("");
   const heading = useRef(null);
   useEffect(() => { heading.current?.focus(); }, []);
@@ -87,7 +88,8 @@ function BookingDetails({ bookingId, token, role, onClose, onChanged }) {
   }, [bookingId, token]);
   async function cancel() {
     if (busy) return;
-    setBusy(true); setError(""); setConfirm(false);
+    if (!await showDialog({ title: "Cancel this booking?", message: "This will release its seats and notify the customer.", confirmLabel: "Confirm cancellation", cancelLabel: "Keep booking" })) return;
+    setBusy(true); setError("");
     try {
       await request("/api/bookings/" + encodeURIComponent(bookingId) + "/cancel", token, { method: "POST" });
       setMessage("Booking cancelled.");
@@ -100,8 +102,8 @@ function BookingDetails({ bookingId, token, role, onClose, onChanged }) {
   async function review(action, paymentId) {
     if (busy) return;
     const warning = action === "CONFIRM" ? "Confirm only after reviewing the verified payment and original booking selection." : action === "DENY" ? "Deny this booking, release its remaining seats and notify the customer. The payment will remain flagged until its refund is recorded." : "Record this refund only after confirming it was processed in Paymob Test. This button does not initiate a refund.";
-    if (!window.confirm(warning)) return;
-    const reason = window.prompt("Reason for this decision");
+    const title = action === "CONFIRM" ? "Confirm booking" : action === "DENY" ? "Deny booking" : "Record verified refund";
+    const reason = await showDialog({ title, message: warning, input: { label: "Reason for this decision", multiline: true }, confirmLabel: title });
     if (!reason?.trim()) return;
     setBusy(true); setError(""); setMessage("");
     try {
@@ -134,11 +136,7 @@ function BookingDetails({ bookingId, token, role, onClose, onChanged }) {
         {p.paymobTransactionId && <><br />Paymob transaction: {p.paymobTransactionId}</>}
         {role === "ADMIN" && booking.paymentRequiresReview && ["CONFIRMED", "CANCELLED"].includes(booking.status) && p.method === "PAYMOB_CARD" && p.status === "SUCCESS" && p.paymobTransactionId && <div><button type="button" disabled={busy} onClick={() => review("RECORD_REFUND", p.id)}>Record verified refund</button></div>}
       </li>)}</ul>}
-      {canCancel && !confirm && <button type="button" disabled={busy} onClick={() => setConfirm(true)}>Cancel booking</button>}
-      {confirm && <><p>Cancel this booking and release its seats?</p><div className="admin-actions">
-        <button type="button" className="admin-danger" onClick={cancel} disabled={busy}>Confirm cancellation</button>
-        <button type="button" onClick={() => setConfirm(false)}>Keep booking</button>
-      </div></>}
+      {canCancel && <button type="button" disabled={busy} onClick={cancel}>Cancel booking</button>}
       {!canCancel && <p>Cancellation is unavailable for this booking under the current rules.</p>}
     </>}
     {message && <p role="status">{message}</p>}{error && <p role="alert">{error}</p>}

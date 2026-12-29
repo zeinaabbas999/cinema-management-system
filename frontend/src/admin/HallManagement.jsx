@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import StatusBadge from "../components/StatusBadge";
+import { useDialog } from "../components/dialogContext";
 
 const API_URL = "/api/admin/halls";
 
@@ -16,6 +17,7 @@ const EMPTY_BULK_FORM = {
 };
 
 export default function HallManagement({ token }) {
+  const showDialog = useDialog();
   const [halls, setHalls] = useState([]);
   const [hallName, setHallName] = useState("");
   const [editingHallId, setEditingHallId] = useState(null);
@@ -157,7 +159,7 @@ export default function HallManagement({ token }) {
   }
 
   async function duplicateHall(hall) {
-    const name = window.prompt("Name for the new hall", `${hall.name} Copy`);
+    const name = await showDialog({ title: "Duplicate hall", message: "The new hall will have a copy of the seating layout.", input: { label: "New hall name", defaultValue: `${hall.name} Copy` }, confirmLabel: "Duplicate hall" });
     if (!name?.trim()) return;
     setSaving(true);
     setError("");
@@ -310,9 +312,7 @@ export default function HallManagement({ token }) {
   }
 
   async function handleResetHallSeats(hall) {
-    const confirmed = window.confirm(
-      `Are you sure you want to remove all seats from "${hall.name}"? This cannot be undone.`,
-    );
+    const confirmed = await showDialog({ title: "Reset hall seating?", message: `Remove all seats from ${hall.name}? This cannot be undone.`, confirmLabel: "Remove all seats" });
 
     if (!confirmed) return;
 

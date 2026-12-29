@@ -1,0 +1,40 @@
+.cinema-dialog {
+  box-sizing: border-box;
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 1.4rem;
+  color: var(--cinema-cream);
+  background: var(--cinema-surface);
+  border: 1px solid var(--cinema-border);
+  border-radius: var(--control-radius);
+  overflow-wrap: anywhere;
+}
+.cinema-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.cinema-dialog h2 { margin: 0 0 .75rem; font-size: 1.3rem; }
+.cinema-dialog p { margin: 0 0 1rem; color: var(--cinema-muted); line-height: 1.55; }
+.cinema-dialog-field { display: grid; gap: .4rem; margin-bottom: 1rem; font-weight: 600; }
+.cinema-dialog :is(input, textarea, select) {
+  width: 100%;
+  padding: .55rem .7rem;
+  border: 1px solid var(--cinema-border);
+  border-radius: var(--control-radius);
+  background: var(--cinema-charcoal);
+  color: var(--cinema-cream);
+  font: inherit;
+}
+.cinema-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .6rem; }
+.cinema-dialog button {
+  min-height: var(--control-height);
+  padding: .55rem .9rem;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--cinema-red);
+  background: var(--cinema-red);
+  color: var(--cinema-cream);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.cinema-dialog button.cinema-dialog-secondary { background: transparent; border-color: var(--cinema-border); }
+.cinema-dialog button:disabled { opacity: .5; cursor: default; }
+.cinema-dialog :is(button, input, select, textarea):focus-visible { outline: 2px solid var(--cinema-cream); outline-offset: 2px; }

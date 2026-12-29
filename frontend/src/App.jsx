@@ -18,6 +18,7 @@ import AdminBookingManagement from "./admin/AdminBookingManagement";
 import PolicyPage from "./policies/PolicyPage";
 import { sitePolicies } from "./policies/sitePolicies";
 import AdminUserManagement from "./admin/AdminUserManagement";
+import { useDialog } from "./components/dialogContext";
 import "./App.css";
 
 const adminPages = [
@@ -56,6 +57,7 @@ function saveToken(token) {
 }
 
 function App() {
+  const showDialog = useDialog();
   const [location, setLocation] = useState(currentLocation);
   const [session, setSession] = useState(null);
   const [restoringToken, setRestoringToken] = useState(readSavedToken);
@@ -172,7 +174,7 @@ function App() {
       try {
         const result = await switchShowtime(false);
         if (result.requiresConfirmation) {
-          if (!window.confirm("Changing screenings will release your previous reserved seats and saved snacks. Continue?")) return;
+          if (!await showDialog({ title: "Change screening?", message: "Your previous reserved seats and saved snacks will be released.", confirmLabel: "Change screening", cancelLabel: "Keep reservation" })) return;
           await switchShowtime(true);
         }
       } catch (error) {

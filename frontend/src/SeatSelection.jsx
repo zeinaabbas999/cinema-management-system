@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import WaitlistPanel from "./WaitlistPanel";
 import ReservationCountdown from "./components/ReservationCountdown";
 import { useReservationSeconds } from "./components/useReservationSeconds";
+import { useDialog } from "./components/dialogContext";
 
 const priceLabel = new Intl.NumberFormat("en-EG", {
   style: "currency",
@@ -50,6 +51,7 @@ export default function SeatSelection({ showtimeId, token, onBack, onBookingCrea
 }
 
 function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingCreated, preview }) {
+  const showDialog = useDialog();
   const [result, setResult] = useState(null);
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [attempt, setAttempt] = useState(0);
@@ -119,7 +121,7 @@ function SeatSelectionContent({ showtimeId, bookingId, token, onBack, onBookingC
   async function changeShowtime() {
     if (submission.current) return;
     if (!hold || expired) { onBack(); return; }
-    if (hold.editBlockedReason || !window.confirm("Changing showtime will release your reserved seats and saved snacks. Continue?")) return;
+    if (hold.editBlockedReason || !await showDialog({ title: "Change showtime?", message: "Your reserved seats and saved snacks will be released.", confirmLabel: "Change showtime", cancelLabel: "Keep reservation" })) return;
     submission.current = true;
     setSubmitting(true);
     setBookingError("");

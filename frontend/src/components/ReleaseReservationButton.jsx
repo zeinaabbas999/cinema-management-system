@@ -1,11 +1,13 @@
 import { useState } from "react";
+import { useDialog } from "./dialogContext";
 
 export default function ReleaseReservationButton({ bookingId, token, onReleased, disabled = false }) {
+  const showDialog = useDialog();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function release() {
-    if (!window.confirm("Release your reserved seats and saved snacks?")) return;
+    if (!await showDialog({ title: "Release reservation?", message: "Your reserved seats and saved snacks will be released.", confirmLabel: "Release reservation", cancelLabel: "Keep reservation" })) return;
     setBusy(true);
     setError("");
     try {
