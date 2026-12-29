@@ -93,6 +93,7 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
     assert.equal(await prisma.payment.count({where:{bookingId,status:"SUCCESS"}}),1);
     assert.equal(await prisma.ticket.count({where:{bookingSeat:{bookingId}}}),2);
     assert.equal(await prisma.notification.count({where:{userId:ids.buyer,type:"BOOKING_CONFIRMED",message:{contains:bookingId}}}),1);
+    assert.match((await prisma.notification.findFirst({ where: { userId: ids.buyer, type: "BOOKING_CONFIRMED", message: { contains: bookingId } } })).message, /Seats: A[12], A[12]/);
   });
   await t.test("expired holds cannot be paid",async()=>{
     const id=await hold([ids.seat3]);
@@ -107,10 +108,10 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
     assert.equal(await prisma.payment.count({where:{bookingId:id,status:"SUCCESS"}}),1);
     assert.equal(await prisma.ticket.count({where:{bookingSeat:{bookingId:id}}}),1);
   });
-  async function paymobFixture(id) {
-    const orderId = randomInt(1, 2 ** 40);
+  async function paymobFixture(id, existingPayment) {
+    const orderId = existingPayment ? Number(existingPayment.paymobOrderId) : randomInt(1, 2 ** 40);
     const transactionId = randomInt(1, 2 ** 40);
-    const payment = await prisma.payment.create({
+    const payment = existingPayment ?? await prisma.payment.create({
       data: {
         bookingId: id,
         method: "PAYMOB_CARD",
@@ -192,6 +193,7 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
 
   await t.test("Paymob returns to checkout and blocks duplicate payment sessions and draft edits", async subtest => {
     const id = await hold([ids.seat3]);
+    const originalExpiry = (await prisma.booking.findUnique({ where: { id } })).holdExpiresAt;
     const checkoutPath = "/" + id + "/checkout";
     const realFetch = globalThis.fetch;
     let calls = 0;
@@ -202,14 +204,49 @@ test("checkout and e-tickets", { skip: !url && "Set TEST_DATABASE_URL to a separ
       return Response.json({ client_secret: "test-session", intention_order_id: randomInt(1, 2 ** 40) });
     });
     assert.equal((await request(checkoutPath + "/paymob-test", {})).status, 200);
+    const extended = (await prisma.booking.findUnique({ where: { id } })).holdExpiresAt;
+    assert.equal(extended.getTime(), originalExpiry.getTime() + 120000);
+    assert.equal((await prisma.seatAllocation.findFirst({ where: { bookingId: id } })).expiresAt.getTime(), extended.getTime());
     assert.equal((await request(checkoutPath)).data.booking.paymentStatus, "PENDING");
     assert.equal((await request(checkoutPath + "/paymob-test", {})).status, 409);
     assert.equal(calls, 1);
     assert.equal((await request("/" + id + "/snacks", { items: [] }, ids.buyer, "PUT")).status, 409);
     assert.equal((await request("/" + id + "/release", {})).status, 409);
-    await prisma.payment.updateMany({ where: { bookingId: id }, data: { status: "FAILED" } });
+    const payment = await prisma.payment.findFirst({ where: { bookingId: id, status: "PENDING" } });
+    const declined = await paymobFixture(id, payment);
+    assert.equal((await declined.send({ success: false, error_occured: true })).status, 200);
+    assert.equal((await prisma.booking.findUnique({ where: { id } })).holdExpiresAt.getTime(), originalExpiry.getTime());
     assert.equal((await request(checkoutPath + "/paymob-test", {})).status, 200);
     assert.equal(calls, 2);
+    const retry = await prisma.payment.findFirst({ where: { bookingId: id, status: "PENDING" } });
+    const expiredOriginal = Date.now() - 1000;
+    const graceDeadline = new Date(expiredOriginal + 120000);
+    await prisma.$transaction([
+      prisma.payment.update({ where: { id: retry.id }, data: { transactionRef: `cnc-${expiredOriginal}-${randomUUID()}` } }),
+      prisma.booking.update({ where: { id }, data: { holdExpiresAt: graceDeadline } }),
+      prisma.seatAllocation.updateMany({ where: { bookingId: id }, data: { expiresAt: graceDeadline } }),
+    ]);
+    assert.equal((await request(checkoutPath)).data.booking.status, "PENDING");
+    const callback = await paymobFixture(id, retry);
+    assert.equal((await callback.send({ success: false, error_occured: true })).status, 200);
+    assert.equal((await request(checkoutPath)).data.booking.status, "EXPIRED");
+    assert.equal(await prisma.seatAllocation.count({ where: { bookingId: id } }), 0);
+  });
+
+  await t.test("successful Paymob verification during the grace period confirms the original seats", async () => {
+    const id = await hold([ids.seat3]);
+    const { send, payment } = await paymobFixture(id);
+    const originalDeadline = Date.now() - 1000;
+    const graceDeadline = new Date(originalDeadline + 120000);
+    await prisma.$transaction([
+      prisma.payment.update({ where: { id: payment.id }, data: { transactionRef: `cnc-${originalDeadline}-${randomUUID()}` } }),
+      prisma.booking.update({ where: { id }, data: { holdExpiresAt: graceDeadline } }),
+      prisma.seatAllocation.updateMany({ where: { bookingId: id }, data: { expiresAt: graceDeadline } }),
+    ]);
+    assert.equal((await request("/" + id + "/release", {})).status, 409);
+    assert.equal((await send()).status, 200);
+    assert.equal((await request("/" + id + "/checkout")).data.booking.status, "CONFIRMED");
+    assert.equal(await prisma.ticket.count({ where: { bookingSeat: { bookingId: id } } }), 1);
   });
 
   await t.test("late Paymob callback cannot confirm a seat reassigned to another customer", async () => {

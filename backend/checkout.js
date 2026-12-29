@@ -7,6 +7,7 @@ const { expireBookingHolds } = require("./bookingHolds");
 const { createTestCheckout, hasTestCheckout, minimumCheckoutSeconds, verifyTransaction, webhookConfig } = require("./paymob");
 const checkout = Router({ mergeParams: true });
 checkout.use(requireAuth);
+const paymentGraceMs = 2 * 60 * 1000;
 
 const include = {
   showtime: { include: { movie: true, hall: true } },
@@ -97,6 +98,7 @@ checkout.post("/paymob-test", async (req, res) => {
     ensureNoActivePayment(booking);
     const { now, total } = validateHoldAndPrice(booking);
     const deadline = Math.min(booking.holdExpiresAt.getTime(), booking.showtime.startTime.getTime());
+    const reference = `cnc-${deadline}-${randomUUID()}`;
     const expiresInSeconds = Math.floor((deadline - now.getTime()) / 1000);
     if (expiresInSeconds < minimumCheckoutSeconds) {
       throw new Problem(409, "Paymob needs at least one minute remaining on your seat hold. Start a fresh booking.");
@@ -109,6 +111,7 @@ checkout.post("/paymob-test", async (req, res) => {
         amountPiasters,
         description: "CNC test booking",
         expiresInSeconds,
+        reference,
         callbackUrl: callback.url,
         returnUrl: new URL(`/bookings/${encodeURIComponent(booking.id)}/checkout`, callback.url).href,
         billingData: {
@@ -120,32 +123,37 @@ checkout.post("/paymob-test", async (req, res) => {
     } catch {
       throw new Problem(502, "Could not open Paymob Test checkout. Try again.");
     }
-    await checkoutTransaction(async tx => {
+    const holdExpiresAt = await checkoutTransaction(async tx => {
       const current = await read(tx, booking.id, req.user.id);
       if (!current) throw new Problem(404, "Booking not found.");
       ensureNoActivePayment(current);
       const quote = validateHoldAndPrice(current);
       const originalSeats = new Set(booking.bookingSeats.map(seat => seat.seatId));
-      if (!quote.total.eq(total) || quote.ids.size !== originalSeats.size ||
+      if (current.holdExpiresAt.getTime() !== booking.holdExpiresAt.getTime() || !quote.total.eq(total) || quote.ids.size !== originalSeats.size ||
           [...quote.ids].some(id => !originalSeats.has(id))) {
         throw new Problem(409, "Your booking changed while Paymob was opening. Start checkout again.");
       }
 
       // A seat edit and session registration must both write the booking row.
+      const verificationDeadline = new Date(Math.min(deadline + paymentGraceMs, current.showtime.startTime.getTime()));
       const locked = await tx.booking.updateMany({
         where: { id: booking.id, status: "PENDING", holdExpiresAt: { gt: new Date() } },
-        data: { updatedAt: new Date() },
+        data: { holdExpiresAt: verificationDeadline },
       });
       if (!locked.count) throw new Problem(409, "Your seat hold is no longer available.");
+      const allocations = await tx.seatAllocation.updateMany({ where: { bookingId: booking.id, status: "HELD", expiresAt: { gt: new Date() } }, data: { expiresAt: verificationDeadline } });
+      if (allocations.count !== quote.ids.size) throw new Problem(409, "Your seat hold is no longer available.");
       await tx.payment.create({ data: {
         bookingId: booking.id,
         amount: total,
         method: "PAYMOB_CARD",
+        transactionRef: reference,
         paymobOrderId: checkoutSession.orderId,
         paymobIntegrationId: Number(process.env.PAYMOB_INTEGRATION_ID),
       } });
+      return verificationDeadline;
     });
-    return res.json({ checkoutUrl: checkoutSession.checkoutUrl, total: total.toFixed(2) });
+    return res.json({ checkoutUrl: checkoutSession.checkoutUrl, total: total.toFixed(2), holdExpiresAt });
   } catch (error) {
     return fail(res, error);
   }
@@ -169,7 +177,7 @@ async function confirmSeatsAndIssueTickets(tx, b, { ids, total, snackTotal }) {
     userId: b.userId,
     type: "BOOKING_CONFIRMED",
     title: "Booking confirmed",
-    message: `Your booking (${b.id}) for ${b.showtime.movie.title} is confirmed. Your e-tickets are available in My Bookings.`,
+    message: `Your booking (${b.id}) for ${b.showtime.movie.title} is confirmed. Seats: ${b.bookingSeats.map(({ seat }) => seat.rowLabel + seat.seatNumber).join(", ")}. Your e-tickets are available in My Bookings.`,
   } });
 }
 
@@ -220,9 +228,19 @@ async function paymobWebhook(req, res) {
 
     const transactionId = String(event.id);
     if (!event.success) {
-      await prisma.payment.updateMany({
-        where: { id: payment.id, status: "PENDING", paymobTransactionId: null },
-        data: { status: "FAILED", paymobTransactionId: transactionId },
+      await checkoutTransaction(async tx => {
+        const changed = await tx.payment.updateMany({
+          where: { id: payment.id, status: "PENDING", paymobTransactionId: null },
+          data: { status: "FAILED", paymobTransactionId: transactionId },
+        });
+        if (!changed.count) return;
+        const original = /^cnc-(\d+)-[0-9a-f-]+$/.exec(payment.transactionRef ?? "");
+        if (!original) return;
+        const deadline = new Date(Number(original[1]));
+        const restored = await tx.booking.updateMany({ where: { id: payment.bookingId, status: "PENDING", holdExpiresAt: { gt: deadline } }, data: { holdExpiresAt: deadline } });
+        if (!restored.count) return;
+        await tx.seatAllocation.updateMany({ where: { bookingId: payment.bookingId, status: "HELD" }, data: { expiresAt: deadline } });
+        await expireBookingHolds(tx, { id: payment.bookingId });
       });
       return res.sendStatus(200);
     }

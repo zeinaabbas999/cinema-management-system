@@ -246,7 +246,7 @@ function PendingBookingActions({ booking, token, onOpenCheckout, onChanged }) {
     <ReservationCountdown seconds={seconds} />
     {seconds > 0 && <div className="customer-actions">
       <button type="button" onClick={() => onOpenCheckout(booking.id)}>Continue to checkout</button>
-      <ReleaseReservationButton bookingId={booking.id} token={token} onReleased={onChanged} />
+      <ReleaseReservationButton bookingId={booking.id} token={token} onReleased={onChanged} disabled={booking.paymentBlocksRelease} />
     </div>}
   </>;
 }

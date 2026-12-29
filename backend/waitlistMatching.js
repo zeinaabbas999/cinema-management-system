@@ -140,7 +140,7 @@ async function matchWaitlistForShowtime(clientOrTx, showtimeId, options = {}) {
           userId: entry.userId,
           type: 'WAITLIST_OFFER',
           title: 'Waitlist Seat Offer Available',
-          message: `${chosenSeats.length} seat(s) are available for ${showtime.movie.title} in ${showtime.hall.name}, ${cairoTime.format(showtime.startTime)}. Accept before ${cairoTime.format(expiresAt)} (Cairo time).`,
+          message: `Seats ${chosenSeats.map(seat => seat.rowLabel + seat.seatNumber).join(', ')} are available for ${showtime.movie.title} in ${showtime.hall.name}, ${cairoTime.format(showtime.startTime)}. Accept before ${cairoTime.format(expiresAt)} (Cairo time).`,
           isRead: false,
         },
       });

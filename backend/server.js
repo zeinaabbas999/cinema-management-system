@@ -194,6 +194,8 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
             },
           },
           payments: { where: { status: "SUCCESS" }, select: { id: true, method: true } },
+          bookingSeats: { select: { seat: { select: { rowLabel: true, seatNumber: true } } } },
+          allocations: { select: { seat: { select: { rowLabel: true, seatNumber: true } } } },
         },
       });
 
@@ -226,6 +228,9 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
       if ((booking.status === "PENDING" && booking.payments.length) ||
           (booking.payments.length > 1 && booking.payments.some(payment => payment.method === "PAYMOB_CARD"))) {
         return { error: { status: 409, message: "This payment requires review before the booking can be cancelled." } };
+      }
+      if (booking.status === "PENDING" && await tx.payment.count({ where: { bookingId: booking.id, method: "PAYMOB_CARD", status: "PENDING" } })) {
+        return { error: { status: 409, message: "Wait for payment verification before cancelling the booking." } };
       }
 
       if (booking.showtime.status !== "SCHEDULED") {
@@ -333,12 +338,14 @@ app.post("/api/bookings/:id/cancel", requireAuth, async (req, res) => {
       });
 
       const movieTitle = booking.showtime.movie?.title ?? "your movie";
+      const seatLabels = (booking.bookingSeats.length ? booking.bookingSeats : booking.allocations)
+        .map(({ seat }) => seat.rowLabel + seat.seatNumber).join(", ");
       const notification = await tx.notification.create({
         data: {
           userId: booking.userId,
           type: "BOOKING_CANCELLED",
           title: "Booking Cancelled",
-          message: `Your booking (${booking.id}) for ${movieTitle} has been cancelled and your seats have been released.`,
+          message: `Your booking (${booking.id}) for ${movieTitle} has been cancelled. ${seatLabels ? `Seats ${seatLabels}` : "Your seats"} have been released.`,
         },
         select: {
           id: true,

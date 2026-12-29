@@ -265,6 +265,7 @@ test(
     });
     assert.equal(notifications.length, 2);
     assert.ok(notifications.every(notification => notification.message.includes(movie.title) && notification.message.includes(hall.name)));
+    assert.ok(notifications.every(notification => /^Seats \w+\d+/.test(notification.message)));
   }
 );
 

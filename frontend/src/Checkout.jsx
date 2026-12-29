@@ -76,7 +76,7 @@ function CheckoutContent({ bookingId, token, onBack }) {
       if (!response.ok) throw new Error(data.message);
       savedPayment(bookingId, data);
       setPaymobSession(data);
-      setBooking(current => ({ ...current, paymentStatus: "PENDING" }));
+      setBooking(current => ({ ...current, paymentStatus: "PENDING", holdExpiresAt: data.holdExpiresAt }));
       window.location.assign(data.checkoutUrl);
     } catch (e) {
       setError(e.message);
@@ -106,6 +106,7 @@ function CheckoutContent({ bookingId, token, onBack }) {
   return <section>
     <h1>Checkout</h1>
     {booking.status === "PENDING" && <ReservationCountdown seconds={seconds} />}
+    {booking.status === "PENDING" && paymentInProgress && <p role="status">Your seats are protected during payment verification for up to two additional minutes, or until showtime begins.</p>}
     {(booking.status === "EXPIRED" || seconds === 0) && !paymentRequiresReview && (
       <><p role="status">Your seats have been released. Select seats again to make a new booking.</p>
         <button type="button" onClick={() => editSeats(true)}>Select seats again</button></>
@@ -158,7 +159,7 @@ function CheckoutContent({ bookingId, token, onBack }) {
         <div className="customer-actions">
           {pending && <>
             <button type="button" className="nav-secondary" disabled={busy || paymentInProgress || paymentRequiresReview} onClick={() => editSeats()}>Edit seats</button>
-            <ReleaseReservationButton bookingId={bookingId} token={token} disabled={busy || paymentInProgress || paymentRequiresReview} onReleased={() => editSeats(true)} />
+            <ReleaseReservationButton bookingId={bookingId} token={token} disabled={busy || paymentInProgress || paymentRequiresReview} onReleased={onBack} />
           </>}
           {!pending && <button type="button" className="nav-secondary" onClick={onBack}>Back to movies</button>}
         </div>
