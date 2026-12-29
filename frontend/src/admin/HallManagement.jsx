@@ -585,7 +585,7 @@ export default function HallManagement({ token }) {
                   </button>
                 </div>
                 <div className="hall-setting">
-                  <div><h4>Seating reset</h4><p>Permanently removes every seat in this hall.</p></div>
+                  <div><h4>Emergency seating reset</h4><p>Use only when replacing the entire seating layout. Requires confirmation and review of affected screenings.</p></div>
                   <button type="button" className="admin-danger" onClick={() => handleResetHallSeats(hall)}
                     disabled={saving || hall.seats.length === 0}>Reset seats</button>
                 </div>
