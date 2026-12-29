@@ -121,6 +121,9 @@ test(
         await once(server, "close");
       }
 
+      await prisma.notification.deleteMany({ where: { userId: { in: [adminId, staffId] } } });
+      await prisma.auditLog.deleteMany({ where: { actorId: adminId } });
+
       if (seatIds.length > 0) {
         await prisma.seatAllocation.deleteMany({
           where: { seatId: { in: seatIds } },
@@ -489,6 +492,33 @@ test(
       assert.equal((await prisma.hall.findUnique({ where: { id: hall.id } })).isActive, true);
       assert.equal((await prisma.seat.findUnique({ where: { id: seat.id } })).seatNumber, 1);
       assert.equal((await prisma.movie.findUnique({ where: { id: showtime.movieId } })).status, "NOW_SHOWING");
+    });
+
+    await t.test("hall deactivation and movie archiving cancel reviewed screenings and notify customers", async () => {
+      for (const target of ["hall", "movie"]) {
+        const hall = await createHall();
+        const seat = await createSeat(hall.id);
+        const showtime = await createShowtime(hall.id);
+        await prisma.movie.update({ where: { id: showtime.movieId }, data: { status: "NOW_SHOWING" } });
+        const booking = await prisma.booking.create({ data: { userId: adminId, showtimeId: showtime.id, status: "CONFIRMED", totalAmount: 100, bookingSeats: { create: { seatId: seat.id, priceAtBooking: 100 } }, allocations: { create: { showtimeId: showtime.id, seatId: seat.id, status: "CONFIRMED" } } } });
+        bookingIds.push(booking.id);
+        const root = target === "hall" ? `/api/admin/halls/${hall.id}` : `/api/admin/movies/${showtime.movieId}`;
+        const send = (suffix, method, body) => fetch(baseUrl + root + suffix, { method, headers: { Authorization: `Bearer ${adminToken}`, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+        const { screenings } = await (await send("/cancellation-impact", "GET")).json();
+        assert.equal(screenings.length, 1);
+        assert.equal(screenings[0]._count.bookings, 1);
+        const reviewed = screenings.map(s => ({ id: s.id, updatedAt: s.updatedAt, bookings: s._count.bookings, waitlist: s._count.waitlist }));
+        const suffix = target === "hall" ? "/status" : "/archive";
+        const body = { ...(target === "hall" ? { isActive: false } : {}), cancellation: { confirmed: true, reason: `Test ${target} closure`, screenings: reviewed } };
+        assert.equal((await send(suffix, "PATCH", { ...body, cancellation: { ...body.cancellation, screenings: [] } })).status, 409);
+        assert.equal((await send(suffix, "PATCH", body)).status, 200);
+        assert.equal((await prisma.showtime.findUnique({ where: { id: showtime.id } })).status, "CANCELLED");
+        assert.equal((await prisma.booking.findUnique({ where: { id: booking.id } })).status, "CANCELLED");
+        assert.equal(await prisma.seatAllocation.count({ where: { showtimeId: showtime.id } }), 0);
+        assert.equal(await prisma.notification.count({ where: { userId: adminId, message: { contains: `Test ${target} closure` } } }), 1);
+        if (target === "hall") assert.equal((await prisma.hall.findUnique({ where: { id: hall.id } })).isActive, false);
+        else assert.equal((await prisma.movie.findUnique({ where: { id: showtime.movieId } })).status, "ARCHIVED");
+      }
     });
 
     await t.test("rejects resetting seats linked to allocations", async () => {

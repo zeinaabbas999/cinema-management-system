@@ -13,6 +13,8 @@
 .cinema-dialog::backdrop { background: rgb(0 0 0 / 65%); }
 .cinema-dialog h2 { margin: 0 0 .75rem; font-size: 1.3rem; }
 .cinema-dialog p { margin: 0 0 1rem; color: var(--cinema-muted); line-height: 1.55; }
+.cinema-dialog-details { margin: 0 0 1rem; padding: 0; list-style: none; max-height: 13rem; overflow: auto; }
+.cinema-dialog-details li { padding: .55rem 0; border-bottom: 1px solid var(--cinema-border); font-size: .9rem; }
 .cinema-dialog-field { display: grid; gap: .4rem; margin-bottom: 1rem; font-weight: 600; }
 .cinema-dialog :is(input, textarea, select) {
   width: 100%;

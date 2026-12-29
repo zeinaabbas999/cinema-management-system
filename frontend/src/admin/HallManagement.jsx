@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import StatusBadge from "../components/StatusBadge";
 import { useDialog } from "../components/dialogContext";
+import { confirmScreeningCancellation } from "./confirmScreeningCancellation";
 
 const API_URL = "/api/admin/halls";
 
@@ -178,10 +179,12 @@ export default function HallManagement({ token }) {
       setSaving(true);
       setError("");
       setMessage("");
+      const confirmation = hall.isActive ? await confirmScreeningCancellation(apiRequest, showDialog, `${API_URL}/${hall.id}/cancellation-impact`, { title: `Deactivate ${hall.name}?`, action: "Deactivate hall", emptyMessage: "This hall will be unavailable for new screenings until reactivated." }) : {};
+      if (!confirmation) return;
 
       await apiRequest(`${API_URL}/${hall.id}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ isActive: !hall.isActive }),
+        body: JSON.stringify({ isActive: !hall.isActive, ...confirmation }),
       });
 
       setMessage("Hall status updated successfully.");

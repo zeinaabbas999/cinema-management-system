@@ -2,6 +2,7 @@
 const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
+const { cancelShowtime } = require("./showtimeCancellation");
 
 const adminShowtimes = Router();
 
@@ -275,33 +276,8 @@ adminShowtimes.post("/:showtimeId/cancel", async (req, res) => {
       const showtime = await tx.showtime.findUnique({ where: { id: req.params.showtimeId }, include: { movie: true, hall: true } });
       if (!showtime) return { status: 404, error: "Showtime not found." };
       if (showtime.status !== "SCHEDULED" || showtime.endTime <= now) return { status: 409, error: "Only scheduled screenings that have not ended can be cancelled." };
-      const bookings = await tx.booking.findMany({ where: { showtimeId: showtime.id, OR: [{ status: "CONFIRMED" }, { status: "PENDING", holdExpiresAt: { gt: now } }, { status: { in: ["PENDING", "EXPIRED"] }, payments: { some: { method: "PAYMOB_CARD", status: { in: ["PENDING", "SUCCESS"] } } } }] }, include: { bookingSeats: { include: { seat: true } }, payments: true, snackOrder: { include: { items: true } } } });
-      const waitlist = await tx.waitlistEntry.findMany({ where: { showtimeId: showtime.id, status: { in: ["WAITING", "OFFERED"] } } });
-      await tx.showtime.update({ where: { id: showtime.id }, data: { status: "CANCELLED" } });
-      const screening = `${showtime.movie.title} in ${showtime.hall.name} on ${new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" }).format(showtime.startTime)} (Cairo time)`;
-      for (const booking of bookings) {
-        const paid = booking.payments.some(payment => payment.status === "SUCCESS");
-        const paymob = booking.payments.some(payment => payment.method === "PAYMOB_CARD" && ["PENDING", "SUCCESS"].includes(payment.status));
-        await tx.booking.update({ where: { id: booking.id }, data: { status: "CANCELLED", cancelledAt: now, holdExpiresAt: null } });
-        if (booking.snackOrder && ["PENDING", "CONFIRMED"].includes(booking.snackOrder.status)) {
-          if (booking.snackOrder.status === "CONFIRMED" && booking.status === "CONFIRMED" && paid) {
-            for (const item of booking.snackOrder.items) await tx.snack.update({ where: { id: item.snackId }, data: { stockQuantity: { increment: item.quantity } } });
-          }
-          await tx.snackOrder.update({ where: { id: booking.snackOrder.id }, data: { status: "CANCELLED" } });
-        }
-        await tx.payment.updateMany({ where: { bookingId: booking.id, status: "SUCCESS", method: { not: "PAYMOB_CARD" } }, data: { status: "REFUNDED" } });
-        const seats = booking.bookingSeats.map(({ seat }) => seat.rowLabel + seat.seatNumber).join(", ");
-        const compensation = paymob ? "Your Paymob Test payment will be reviewed for a full refund if successful. No real money is charged in Test mode." : paid ? "Your simulated payment has been refunded in full." : "No payment was collected. You may book another screening.";
-        await tx.notification.create({ data: { userId: booking.userId, type: "BOOKING_CANCELLED", title: "Showtime cancelled", message: `${screening}${seats ? `, seats ${seats}` : ""}, has been cancelled. Reason: ${reason.trim()}. ${compensation} Contact customer service through Contact Us for help.` } });
-      }
-      await tx.booking.updateMany({ where: { showtimeId: showtime.id, status: "PENDING", holdExpiresAt: { lte: now } }, data: { status: "EXPIRED" } });
-      await tx.snackOrder.updateMany({ where: { booking: { showtimeId: showtime.id, status: "EXPIRED" }, status: "PENDING" }, data: { status: "CANCELLED" } });
-      await tx.waitlistOffer.updateMany({ where: { waitlistEntry: { showtimeId: showtime.id }, status: "PENDING" }, data: { status: "EXPIRED", respondedAt: now } });
-      await tx.waitlistEntry.updateMany({ where: { showtimeId: showtime.id, status: { in: ["WAITING", "OFFERED"] } }, data: { status: "CANCELLED" } });
-      await tx.seatAllocation.deleteMany({ where: { showtimeId: showtime.id } });
-      for (const entry of waitlist) await tx.notification.create({ data: { userId: entry.userId, type: "GENERAL", title: "Waitlist screening cancelled", message: `${screening} has been cancelled. Reason: ${reason.trim()}. Your waitlist request was closed. You may choose another screening.` } });
-      await tx.auditLog.create({ data: { actorId: req.user.id, action: "SHOWTIME_CANCELLED", entityType: "Showtime", entityId: showtime.id, details: { reason: reason.trim(), bookings: bookings.length, waitlist: waitlist.length } } });
-      return { message: `Showtime cancelled. ${bookings.length} booking(s) and ${waitlist.length} waitlist request(s) were notified.` };
+      const { bookings, waitlist } = await cancelShowtime(tx, showtime, { actorId: req.user.id, reason, now });
+      return { message: `Showtime cancelled. ${bookings} booking(s) and ${waitlist} waitlist request(s) were notified.` };
     });
     return res.status(result.status ?? 200).json(result.error ? { message: result.error } : result);
   } catch (error) {

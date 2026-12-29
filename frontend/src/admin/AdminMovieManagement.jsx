@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import TableRegion from "../components/TableRegion";
 import StatusBadge from "../components/StatusBadge";
 import { useDialog } from "../components/dialogContext";
+import { confirmScreeningCancellation } from "./confirmScreeningCancellation";
 
 const EMPTY_FORM = {
   title: "",
@@ -131,6 +132,12 @@ export default function AdminMovieManagement({ token }) {
     try {
       setSaving(true);
 
+      const original = movies.find(movie => movie.id === editingId);
+      if (original && form.status !== original.status && form.status !== "NOW_SHOWING") {
+        const confirmation = await confirmScreeningCancellation(apiRequest, showDialog, `${API_URL}/${editingId}/cancellation-impact`, { title: `Update ${original.title}?`, action: "Change movie status", emptyMessage: "This movie will no longer be available for booking." });
+        if (!confirmation) return;
+        Object.assign(movieData, confirmation);
+      }
       movieData.posterUrl = await uploadPoster();
 
       if (editingId) {
@@ -178,15 +185,15 @@ export default function AdminMovieManagement({ token }) {
   }
 
   async function handleArchive(movieId) {
-    if (!await showDialog({ title: "Archive movie?", message: "The movie will be removed from the public catalog.", confirmLabel: "Archive movie" })) {
-      return;
-    }
-
     try {
       setError("");
       setMessage("");
+      const movie = movies.find(item => item.id === movieId);
+      const confirmation = await confirmScreeningCancellation(apiRequest, showDialog, `${API_URL}/${movieId}/cancellation-impact`, { title: `Archive ${movie?.title ?? "movie"}?`, action: "Archive movie", emptyMessage: "The movie will be removed from the public catalog." });
+      if (!confirmation) return;
       await apiRequest(`${API_URL}/${movieId}/archive`, {
         method: "PATCH",
+        body: JSON.stringify(confirmation),
       });
       setMessage("Movie archived successfully.");
       await loadMovies();

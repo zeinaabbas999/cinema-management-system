@@ -54,6 +54,7 @@ function CinemaDialog({ options, finish }) {
     <form onSubmit={event => { event.preventDefault(); close(options.input ? value.trim() : true); }}>
       <h2 id={titleId}>{options.title}</h2>
       {options.message && <p id={messageId}>{options.message}</p>}
+      {options.details?.length > 0 && <ul className="cinema-dialog-details">{options.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul>}
       {options.input && <label className="cinema-dialog-field">
         {options.input.label}
         {options.input.choices ? <select required value={value} onChange={event => setValue(event.target.value)}>

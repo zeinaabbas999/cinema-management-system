@@ -7,7 +7,8 @@ const { randomUUID } = require("crypto");
 const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
-const { hasUpcomingReservations, ReservationConflict } = require("./upcomingReservations");
+const { ReservationConflict } = require("./upcomingReservations");
+const { affectedScreenings, cancelAffectedScreenings } = require("./showtimeCancellation");
 
 const adminMovies = Router();
 
@@ -33,19 +34,16 @@ function requireAdmin(req, res, next) {
 
 adminMovies.use(requireAuth, requireAdmin);
 
-async function updateMovieScheduleSafely(movieId, data) {
+async function updateMovieScheduleSafely(movieId, data, cancellation, actorId) {
   return prisma.$transaction(async tx => {
     const existing = await tx.movie.findUnique({ where: { id: movieId } });
     if (!existing) return null;
-    if (data.status !== undefined && data.status !== "NOW_SHOWING" && data.status !== existing.status &&
-        await hasUpcomingReservations(tx, { movieId })) {
-      throw new ReservationConflict("Cannot hide or archive a movie with upcoming reservations or waitlist offers.");
-    }
+    if (data.status !== undefined && data.status !== "NOW_SHOWING" && (data.status !== existing.status || cancellation)) await cancelAffectedScreenings(tx, { movieId }, cancellation, actorId);
     if (data.durationMin !== undefined && data.durationMin !== existing.durationMin && await tx.showtime.count({
       where: { movieId, status: "SCHEDULED", startTime: { gt: new Date() } },
     })) throw new ReservationConflict("Cannot change movie duration while future showtimes are scheduled.");
     return tx.movie.update({ where: { id: movieId }, data });
-  }, { isolationLevel: "Serializable" });
+  }, { isolationLevel: "Serializable", timeout: 60000 });
 }
 
 // Configure movie poster uploads.
@@ -210,6 +208,7 @@ adminMovies.patch("/:movieId", async (req, res) => {
       "durationMin",
       ...STRING_FIELDS,
       "status",
+      "cancellation",
     ];
 
     const hasUnknownField = Object.keys(body).some(
@@ -251,7 +250,7 @@ adminMovies.patch("/:movieId", async (req, res) => {
     if (durationMin !== undefined) data.durationMin = durationMin;
     if (body.status !== undefined) data.status = body.status;
 
-    const movie = await updateMovieScheduleSafely(req.params.movieId, data);
+    const movie = await updateMovieScheduleSafely(req.params.movieId, data, body.cancellation, req.user.id);
     if (!movie) return res.status(404).json({ message: "Movie not found." });
 
     return res.json({ movie });
@@ -267,9 +266,17 @@ adminMovies.patch("/:movieId", async (req, res) => {
 });
 
 // Archive a movie.
+adminMovies.get("/:movieId/cancellation-impact", async (req, res) => {
+  try {
+    const movie = await prisma.movie.findUnique({ where: { id: req.params.movieId }, select: { id: true } });
+    if (!movie) return res.status(404).json({ message: "Movie not found." });
+    return res.json({ screenings: await affectedScreenings(prisma, { movieId: movie.id }) });
+  } catch (error) { return res.status(500).json({ message: "Could not load affected screenings." }); }
+});
+
 adminMovies.patch("/:movieId/archive", async (req, res) => {
   try {
-    const movie = await updateMovieScheduleSafely(req.params.movieId, { status: "ARCHIVED" });
+    const movie = await updateMovieScheduleSafely(req.params.movieId, { status: "ARCHIVED" }, req.body?.cancellation, req.user.id);
     if (!movie) return res.status(404).json({ message: "Movie not found." });
 
     return res.json({ movie });

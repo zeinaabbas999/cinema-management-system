@@ -3,6 +3,7 @@ const { Router } = require("express");
 const prisma = require("./db");
 const { requireAuth } = require("./auth");
 const { hasUpcomingReservations, ReservationConflict } = require("./upcomingReservations");
+const { affectedScreenings, cancelAffectedScreenings } = require("./showtimeCancellation");
 
 const adminHalls = Router();
 
@@ -158,6 +159,14 @@ adminHalls.patch("/:hallId", async (req, res) => {
 });
 
 // Activate or deactivate a hall.
+adminHalls.get("/:hallId/cancellation-impact", async (req, res) => {
+  try {
+    const hall = await prisma.hall.findUnique({ where: { id: req.params.hallId }, select: { id: true } });
+    if (!hall) return res.status(404).json({ message: "Hall not found." });
+    return res.json({ screenings: await affectedScreenings(prisma, { hallId: hall.id }) });
+  } catch (error) { return res.status(500).json({ message: "Could not load affected screenings." }); }
+});
+
 adminHalls.patch("/:hallId/status", async (req, res) => {
   try {
     const { isActive } = req.body ?? {};
@@ -167,11 +176,9 @@ adminHalls.patch("/:hallId/status", async (req, res) => {
     }
 
     const hall = await prisma.$transaction(async tx => {
-      if (!isActive && await hasUpcomingReservations(tx, { hallId: req.params.hallId })) {
-        throw new ReservationConflict("Cannot deactivate a hall with upcoming reservations or waitlist offers.");
-      }
+      if (!isActive) await cancelAffectedScreenings(tx, { hallId: req.params.hallId }, req.body?.cancellation, req.user.id);
       return tx.hall.update({ where: { id: req.params.hallId }, data: { isActive } });
-    }, { isolationLevel: "Serializable" });
+    }, { isolationLevel: "Serializable", timeout: 60000 });
 
     return res.json({ hall });
   } catch (error) {
