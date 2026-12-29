@@ -1,5 +1,11 @@
 # Scrum Meeting Minutes
 
+- **Development methodology:** Agile Scrum
+- **Scrum Master:** Zeina Ahmed Abbass
+- **Project agreement date:** November 4, 2026
+
+The team works in increments, maintains the GitHub project backlog, reviews completed features and plans the next tasks during Scrum meetings. Each feature is developed on a dedicated branch and integrated through a pull request.
+
 ## Meeting 1 – Project Planning & Requirements
 
 **Date:** November 4, 2026
@@ -46,6 +52,7 @@
 - Project scope and initial requirements established.
 - Technology stack selected.
 - Initial task distribution agreed upon.
+- Project agreement reached on November 4, 2026, during the first meeting.
 
 ---
 
