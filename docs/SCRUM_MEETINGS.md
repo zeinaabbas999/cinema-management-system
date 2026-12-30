@@ -231,7 +231,7 @@ The assigned team member independently handled the CI/CD and cloud deployment wo
 
 ### 2. UML Diagrams and Project Documentation
 
-**Responsible:** Other project team members
+**Responsible:** Zeina Ahmed
 
 While the CI/CD and deployment work was being completed, the other team members focused on the remaining design and documentation activities.
 
@@ -243,7 +243,7 @@ Activities included:
 
 ### 3. Application Testing
 
-**Responsible:** Other project team members
+**Responsible:** Sarah and Jana
 
 The other team members also worked on testing and validating the application.
 
