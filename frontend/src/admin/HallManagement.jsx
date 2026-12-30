@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import StatusBadge from "../components/StatusBadge";
 import { useDialog } from "../components/dialogContext";
 import { confirmScreeningCancellation, reviewScreeningCancellation } from "./confirmScreeningCancellation";
+import { createSeatGrid } from "../seat3d/auditoriumLayout";
 
 const API_URL = "/api/admin/halls";
 
@@ -371,6 +372,7 @@ export default function HallManagement({ token }) {
     rows.get(seat.rowLabel).push(seat);
   }
   const visibleSeats = rowFilter ? rows.get(rowFilter) ?? [] : hall?.seats ?? [];
+  const seatGrid = createSeatGrid(hall?.seats ?? []);
   const activeSeats = hall?.seats.filter((seat) => seat.isActive).length ?? 0;
 
   const hallForm = showHallForm && (
@@ -446,11 +448,12 @@ export default function HallManagement({ token }) {
                     <p className="seat-screen">Screen</p>
                     <div className="hall-layout-scroll" role="region" tabIndex={0} aria-label="Hall seating layout">
                       <table aria-label={hall.name + " seats by row"}><tbody>
-                        {Array.from(rows, ([rowLabel, seats]) => (
+                        {seatGrid.rows.map(({rowLabel,cells}) => (
                           <tr key={rowLabel}>
                             <th scope="row">{rowLabel}</th>
-                            {seats.map((seat) => (
-                              <td key={seat.id}>
+                            {cells.map(({kind,key,seat}) => kind==="aisle" ? <td key={key} className="seat-aisle" aria-hidden="true" /> :
+                              !seat ? <td key={key} className="seat-gap" aria-hidden="true" /> : (
+                              <td key={key}>
                                 <span className="seat-chair" data-state={seat.isActive ? "available" : "unavailable"}
                                   title={seat.type + (seat.isActive ? "" : " · Inactive")}>
                                   {seat.seatNumber}{!seat.isActive && " ×"}

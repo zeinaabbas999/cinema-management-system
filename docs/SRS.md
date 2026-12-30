@@ -10,6 +10,7 @@ This specification is intended for the project team, system users, testers and a
 | --- | --- |
 | Initial Phase 2 specification | Defined the original customer, staff and administrator requirements. |
 | Final revision | Updated the requirements for booking recovery, Paymob Test, waitlists, notifications, walk-in bookings, receipt printing, administration, testing and deployment. |
+| UGRF extension | Added an interactive 3D seat perspective, responsive controls, shared auditorium layout and performance verification. |
 
 
 ### 2. Introduction and scope
@@ -46,7 +47,7 @@ Staff and administrators authenticate through the same sign-in interface. Access
 | --- | --- |
 | UR-01 | Visitors can discover films, watch trailers, browse showtimes and refreshments, and inspect cinema information. |
 | UR-02 | Customers can register, sign in, update their profiles and access their own booking history. |
-| UR-03 | Customers can choose, edit and release seats and see the remaining reservation time. |
+| UR-03 | Customers can choose, edit and release seats, preview the view from a selected seat and see the remaining reservation time. |
 | UR-04 | Customers can pre-order refreshments and review their booking total. |
 | UR-05 | Customers can complete online test payment, retry an eligible declined payment and view e-tickets. |
 | UR-06 | Customers can cancel eligible bookings, join or leave the waitlist and manage seat offers and notifications. |
@@ -113,6 +114,8 @@ The application consists of a React/Vite browser client, an Express API and a Po
 | FR-48 | Display About Us, FAQ, Contact Us, Returns and Refunds, Privacy Policy and Terms and Conditions pages. |
 | FR-49 | Display understandable loading, empty, success, validation and failure states, allow eligible retries and obtain confirmation for consequential actions. |
 | FR-50 | Let administrators select a Now Showing movie and upload or replace its landscape homepage banner. Display the corresponding movie title, description and booking action on the home page. When the selected movie becomes unavailable, use a suitable default banner and movie or public browsing action. |
+| FR-51 | Display an inline 3D auditorium perspective from the most recently selected seat in the 2D map. Allow horizontal and vertical viewing through pointer, touch and keyboard controls at a fixed viewing angle. Preserve selected seat IDs and booking state when opening or leaving the preview. |
+| FR-52 | Derive the 2D and 3D seating positions from the hall's existing row labels and seat numbers, including missing seats and a central aisle. Keep actual selection and availability on the 2D map and use the existing reservation and checkout operations. |
 
 ### 6. Domain requirements and business rules
 
@@ -152,6 +155,8 @@ These requirements distinguish product, organizational and external constraints 
 | NFR-10 | Storage and persistence | Support JPG, PNG, WEBP and GIF uploads up to 5 MiB. Uploaded images shall remain retrievable at their stored URLs after restart or redeployment. Verify one uploaded poster and snack image before and after a controlled restart. |
 | NFR-11 | Data integrity | Booking confirmation, cancellation, seat allocation and stock changes shall preserve consistency through transactions. Database constraints shall prevent duplicate allocations, ticket codes and conflicting showtimes. |
 | NFR-12 | Print compatibility | For N confirmed walk-in seats, produce N individual receipt pages, each with readable ticket details and its own QR code. Verify page count and an 80 mm-wide print preview. |
+| NFR-20 | 3D performance | Load the 3D renderer on demand. In a local browser benchmark with 50, 150 and 300 seats, target a ready preview within two seconds and at least 30 frames per second during a look gesture on the reference test computer. Record desktop and mobile-emulated results separately. |
+| NFR-21 | 3D compatibility and accuracy | Keep the 2D map usable if 3D is unavailable. Support desktop and mobile viewports, preserve the selected seat, and derive illustrative room proportions and sightlines from the seating layout. Actual surveyed hall dimensions are outside the current scope. |
 
 #### 7.2 Organizational requirements
 
@@ -177,6 +182,8 @@ The following scenarios specify normal and exceptional outcomes for customer, st
 | Scenario | Expected outcome | Related requirements |
 | --- | --- | --- |
 | Visitor chooses a movie, screening and seats | Show only bookable screenings and accurate seat availability. Sign-in is required to reserve. | FR-05–10 |
+| User selects multiple seats and opens the 3D perspective | Preview the view from the most recently selected seat. Allow looking around at a fixed focal length. Return to the 2D map with all selected seats preserved. | FR-51–52, NFR-21 |
+| 3D rendering is unavailable | Display an unavailable-preview message and allow the user to return to the 2D map and continue booking. | FR-49, FR-51, NFR-21 |
 | Two customers select the same seat at the same time | Exactly one hold succeeds. The other receives a conflict and can choose another seat. | FR-10, NFR-02–03 |
 | Multiple customers select different available seats | All 24 requests in the defined concurrency test succeed and create distinct holds. | NFR-02, NFR-11 |
 | User opens checkout, presses Back and edits seats | Restore the current hold. Save changes on the same booking with the original deadline and saved snacks. | FR-11–12, DR-03 |
@@ -217,6 +224,7 @@ The following scenarios specify normal and exceptional outcomes for customer, st
 ### 9. External interfaces, system models and evolution
 
 - React/Vite web interface and Express JSON API. The deployed frontend and backend share an origin. Local development uses ports 5173 and 5000.
+- Three.js and React Three Fiber render the optional seat perspective in the browser using the existing seat data. The physical aisle is a visual layout convention and the existing booking and waitlist allocation rules remain applicable.
 - PostgreSQL stores users, catalog, schedules, seats, bookings, allocations, payments, tickets, snack orders, waitlists, notifications and audit records using Prisma.
 - Paymob Test provides hosted checkout and a signed HTTP callback. YouTube supplies optional embedded trailers.
 - The browser provides printing for staff tickets. Azure provides hosting and persistent file storage for uploaded posters and snack photos.
@@ -255,9 +263,12 @@ The table links requirements to the available tests or outstanding acceptance ch
 | FR-46 | Backend admin user tests for role restrictions, access changes and administrative lockout protection. |
 | FR-48–49, NFR-08–09, NFR-19 | Browser and manual inspection of customer/admin workflows, policy links, keyboard interaction and specified viewport sizes. Full acceptance inspection is pending. |
 | FR-50 | Backend admin movie tests and the browser workflow for selecting a featured movie, uploading its banner and reloading the homepage. |
+| FR-51–52, NFR-20–21 | Frontend layout and camera tests, Playwright verification of inline preview and preserved multi-seat selection, and the local 50-, 150- and 300-seat desktop/mobile-emulated benchmark. |
 | NFR-01, NFR-05 | Production response and availability targets require measurement. Previous deployment endpoint timings and local stress evidence are recorded in the technical guide. |
 | NFR-10 | Local upload integration tests passed. The deployment owner confirmed a newly uploaded image survived an Azure restart on December 29. Earlier missing images still require re-upload. |
 | NFR-13–16 | Repository, versioned dependencies and migrations, GitHub history, CI workflow and final documentation review. |
 | NFR-18 | December 29 CI and Azure deployment passed. Check live endpoints and Paymob Test following the last release. |
 
 The integrated local backend suite passed 155 tests. Both concurrency scenarios passed on December 29. The final UI and homepage banner changes passed 14 frontend tests, four browser workflows, lint and build, including the two-ticket print check and a banner upload and refresh check. The December 29 main deployment passed CI and Azure deployment. Final changes remain pending merge. The acceptance checks above are recorded separately from completed development tests.
+
+The UGRF branch passed 18 frontend tests, four browser workflows, lint and production build locally. All six 3D benchmark cases met the local performance targets. Physical mobile-device testing and deployed performance measurements remain future verification work.

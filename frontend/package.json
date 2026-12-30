@@ -8,12 +8,15 @@
     "build": "vite build",
     "lint": "eslint .",
     "test:e2e": "playwright test",
+    "benchmark:seats": "node benchmarks/seat3d.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@react-three/fiber": "^9.8.2",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

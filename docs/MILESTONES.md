@@ -105,3 +105,12 @@ It also provides staff and administrators with interfaces to manage cinema opera
 A cloud-deployed, functional single-cinema booking and management web application with customer, staff, and administrator functionality.
 
 Final submission includes the SRS, updated editable UML diagrams, technical guide, milestone and Scrum records, and evidence from the automated testing and deployment pipeline. Production checks and final documentation review remain before discussion.
+
+## UGRF extension – 3D seat perspective
+
+**Status:** Implemented and tested locally; pending review and deployment.
+
+- Added an inline auditorium perspective to the existing 2D seat selection flow.
+- Used existing hall seating records to place rows and seats, with a shared central aisle layout.
+- Added seated camera controls, a smooth transition, responsive rendering and on-demand loading.
+- Passed 18 frontend tests, four browser tests, lint and build. Benchmarked 50, 150 and 300 seats at desktop and mobile-emulated viewport sizes.

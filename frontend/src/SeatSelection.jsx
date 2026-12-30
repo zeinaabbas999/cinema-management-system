@@ -1,8 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import WaitlistPanel from "./WaitlistPanel";
 import ReservationCountdown from "./components/ReservationCountdown";
 import { useReservationSeconds } from "./components/useReservationSeconds";
 import { useDialog } from "./components/dialogContext";
+import "./seat3d/SeatAuditorium3D.css";
+import AuditoriumBoundary from "./seat3d/AuditoriumBoundary";
+import { createSeatGrid, seatState } from "./seat3d/auditoriumLayout";
+
+const loadAuditorium = () => import("./seat3d/SeatAuditorium3D");
+const SeatAuditorium3D = lazy(loadAuditorium);
+function prepareAuditorium() { loadAuditorium().catch(() => {}); }
 
 const priceLabel = new Intl.NumberFormat("en-EG", {
   style: "currency",
@@ -59,6 +66,7 @@ function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBo
   const [submitting, setSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState("");
   const [booking, setBooking] = useState(null);
+  const [previewSeatId, setPreviewSeatId] = useState(null);
   const submission = useRef(false);
 
   useEffect(() => {
@@ -111,8 +119,10 @@ function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBo
 
   const data = preview ? previewData : result?.data;
   const seats = data?.seats ?? [];
-  const rows = [...new Set(seats.map((seat) => seat.rowLabel))];
+  const seatGrid = createSeatGrid(seats);
   const selection = seats.filter((seat) => seat.available && selectedSeats.includes(seat.id));
+  const lastSelectedSeat = seats.find(seat => seat.available && seat.id === selectedSeats.at(-1));
+  const previewSeat = selection.find(seat => seat.id === previewSeatId);
   const hold = data?.hold;
   const seconds = useReservationSeconds(hold?.expiresAt);
   const expired = seconds === 0;
@@ -205,20 +215,37 @@ function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBo
             <div className="seat-auditorium">
               {seats.length === 0 ? <p>No seats found for this showtime.</p> : (
                 <>
-                  <div className="seat-map">
+                  <div className={previewSeat ? "seat-map seat-map-preview" : "seat-map"}>
+                    {previewSeat ? (
+                      <div className="seat-preview-inline" key={previewSeat.id}>
+                        <header className="seat-preview-header">
+                          <h2>View from seat {previewSeat.rowLabel}{previewSeat.seatNumber}</h2>
+                          <button type="button" className="seat-preview-back" onClick={() => setPreviewSeatId(null)}>
+                            ← Back to seat map
+                          </button>
+                        </header>
+                        <AuditoriumBoundary fallback={<p role="alert">3D preview unavailable.</p>}>
+                          <Suspense fallback={<div className="seat-preview-loading" role="status">Loading seat view…</div>}>
+                            <SeatAuditorium3D seats={seats} seatId={previewSeat.id} />
+                          </Suspense>
+                        </AuditoriumBoundary>
+                      </div>
+                    ) : <>
                     <p className="seat-screen">Screen</p>
                     <div className="seat-map-scroll" role="region" aria-label="Auditorium seating" tabIndex={0}>
                       <table aria-label="Seat map">
                         <tbody>
-                          {rows.map((row) => (
-                            <tr key={row}>
-                              <th scope="row">{row}</th>
-                              {seats.filter((seat) => seat.rowLabel === row).map((seat) => {
+                          {seatGrid.rows.map(({rowLabel,cells}) => (
+                            <tr key={rowLabel}>
+                              <th scope="row">{rowLabel}</th>
+                              {cells.map(({kind,key,seat}) => {
+                                if (kind === "aisle") return <td key={key} className="seat-aisle" aria-hidden="true" />;
+                                if (!seat) return <td key={key} className="seat-gap" aria-hidden="true" />;
                                 const selected = selection.some((item) => item.id === seat.id);
                                 const label = seat.rowLabel + seat.seatNumber;
-                                const state = !seat.available ? "unavailable" : selected ? "selected" : "available";
+                                const state = seatState(seat,selectedSeats);
                                 return (
-                                  <td key={seat.id}>
+                                  <td key={key}>
                                     <button
                                       type="button"
                                       className="seat-button"
@@ -239,11 +266,24 @@ function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBo
                         </tbody>
                       </table>
                     </div>
-                    <ul className="seat-legend" aria-label="Seat legend">
-                      <li><span className="seat-chair" aria-hidden="true" />Available</li>
-                      <li><span className="seat-chair" data-state="selected" aria-hidden="true">✓</span>Selected</li>
-                      <li><span className="seat-chair" data-state="unavailable" aria-hidden="true">×</span>Unavailable</li>
-                    </ul>
+                    <div className="seat-map-actions">
+                      <ul className="seat-legend" aria-label="Seat legend">
+                        <li><span className="seat-chair" aria-hidden="true" />Available</li>
+                        <li><span className="seat-chair" data-state="selected" aria-hidden="true">✓</span>Selected</li>
+                        <li><span className="seat-chair" data-state="unavailable" aria-hidden="true">×</span>Unavailable</li>
+                      </ul>
+                      <button type="button" className="seat-preview-button" disabled={!lastSelectedSeat}
+                        onPointerEnter={prepareAuditorium} onFocus={prepareAuditorium}
+                        onClick={() => setPreviewSeatId(lastSelectedSeat.id)}>
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7"
+                          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M2 12c2.5-4.5 5.8-7 10-7s7.5 2.5 10 7c-2.5 4.5-5.8 7-10 7s-7.5-2.5-10-7Z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                        View from seat{lastSelectedSeat ? ` ${lastSelectedSeat.rowLabel}${lastSelectedSeat.seatNumber}` : ""}
+                      </button>
+                    </div>
+                    </>}
                   </div>
                   {!seats.some((seat) => seat.available) && <p>No seats are currently available.</p>}
                 </>

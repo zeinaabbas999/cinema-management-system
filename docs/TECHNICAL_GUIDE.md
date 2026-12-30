@@ -38,6 +38,14 @@ Customers can browse movies and trailers, reserve seats, pre-order snacks, use c
 
 See the [class diagram](UML.drawio), [use case diagram](Use%20case%20%281%29.drawio), and the sequences for [reserving seats](Sequence%20for%20reserving.drawio), [checkout](Sequence%20for%20payment%20and%20checkout.drawio), and [cancellation](Sequence%20for%20booking%20cancellation.drawio).
 
+## 3D seat perspective
+
+The seat selection page uses the existing showtime seat response and selected seat IDs. The 2D map and the 3D room share the layout calculation in [`frontend/src/seat3d/auditoriumLayout.js`](../frontend/src/seat3d/auditoriumLayout.js), including a central aisle and gaps for missing seats. The 3D view uses a procedurally modeled auditorium, instanced seat meshes and a fixed seated camera. Existing reservation, checkout and waitlist APIs require no schema or endpoint changes.
+
+Select a seat and choose **View from seat** to replace the map with the inline 3D perspective. A short fade and eased camera transition introduce the view. Drag, swipe or use arrow keys to look around. The lens stays fixed during the seated view. **Back to seat map** restores the same selection, and checkout continues through the existing booking flow.
+
+The scene loads on demand using Three.js and React Three Fiber, installed by `npm ci`. The layout uses illustrative dimensions of 0.64 m seat pitch, 1.08 m row pitch, 0.20 m row rise and a 1.25 m central aisle. Room and screen sizes scale with the recorded seating layout. These dimensions are design assumptions because the database does not contain surveyed hall measurements. Actual sightlines depend on the physical auditorium.
+
 ## Configuration
 
 Start with the [local setup instructions](../README.md#local-setup) and [environment template](../backend/.env.example). Store values in `backend/.env` for local development or in App Service settings for the deployed backend.
@@ -93,6 +101,8 @@ node --test stress/booking-concurrency.js
 
 The stress script validates the local database name before running. Use dedicated test databases for all automated tests.
 
+The frontend layout and camera tests cover missing seats, consistent aisle positioning, fixed viewing angle and screen visibility. The Playwright reservation workflow also opens and exits the inline perspective and verifies that the chosen seats remain selected.
+
 ## CI and Azure deployment
 
 1. Push a feature branch and open a PR targeting `main`. GitHub Actions starts a temporary PostgreSQL service, applies Prisma migrations, runs the backend suite, frontend tests, lint and build, installs Chromium and runs the browser workflows.
@@ -114,3 +124,20 @@ The local stress test on December 29, 2026, used a dedicated PostgreSQL database
 These results describe the local stress environment. Production capacity has not been measured. The full local backend suite subsequently passed 155 tests, and the December 29 [main workflow](https://github.com/zeinaabbas999/cinema-management-system/actions/runs/52516467282) completed successfully and deployed to Azure. The final UI and homepage banner changes passed 14 frontend tests, four browser tests (including receipt pagination and updating the public homepage), lint and build locally. These final changes await review and deployment.
 
 For login latency, use the browser Network panel to time `POST /api/auth/login` separately from the page or dashboard that loads after sign-in. Record the first request after inactivity and several subsequent requests, including the date, commit, environment, and status codes. If server-side monitoring is enabled, compare the slow requests with database dependency timings before choosing a performance fix.
+
+### 3D seat preview performance
+
+Run `npm run benchmark:seats` in `frontend` after installing Chromium and setting `TEST_DATABASE_URL` to the dedicated, migrated local `cinema_test` database. The benchmark uses the browser test fixture and exercises halls with 50, 150 and 300 seats.
+
+Local results on an Intel Iris Xe laptop using Chromium at 1366×768 and a mobile-emulated 390×844 viewport are shown below. Preview timing includes browser automation and the camera transition. Estimated FPS is based on the browser's animation-frame cadence during a look gesture.
+
+| Seats | Viewport | First frame | Preview ready | Estimated FPS | 2D selection |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 50 | Desktop | 870 ms | 1,184 ms | 60 | 58 ms |
+| 50 | Mobile emulation | 891 ms | 1,210 ms | 60 | 87 ms |
+| 150 | Desktop | 911 ms | 1,142 ms | 60 | 87 ms |
+| 150 | Mobile emulation | 912 ms | 1,126 ms | 59 | 74 ms |
+| 300 | Desktop | 913 ms | 1,241 ms | 60 | 110 ms |
+| 300 | Mobile emulation | 906 ms | 1,127 ms | 60 | 66 ms |
+
+All six cases met the two-second preview and 30 FPS targets. The benchmark also checked that scroll and pinch gestures did not zoom the seated camera. The UGRF implementation passed 18 frontend tests, four Playwright browser tests, lint and production build locally. The lazy 3D bundle is approximately 251 kB compressed. These measurements apply to the reference laptop; real mobile hardware and production network conditions require separate testing.

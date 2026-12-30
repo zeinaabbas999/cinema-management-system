@@ -1,0 +1,136 @@
+.customer-layout .seat-page {
+  width: min(104rem, calc(100% - 2 * clamp(.8rem, 2.5vw, 2.5rem)));
+}
+.customer-layout .seat-page .seat-map-scroll {
+  max-height: clamp(17rem, 58vh, 41rem);
+}
+.customer-layout .seat-page .seat-map .seat-button {
+  width: 2.4rem;
+  min-height: 2.35rem;
+}
+.customer-layout .seat-page .seat-button .seat-chair {
+  width: 2rem;
+  height: 1.65rem;
+}
+:is(.customer-layout, .hall-management) .seat-map td.seat-aisle {
+  width: 2.85rem;
+  min-width: 2.85rem;
+  padding: 0;
+}
+:is(.customer-layout, .hall-management) .seat-map td.seat-gap { min-width: 2.4rem; }
+.seat-map-actions, .seat-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+.seat-map-actions {
+  padding-top: .85rem;
+}
+.customer-layout .seat-map-actions .seat-legend {
+  justify-content: flex-start;
+  margin: 0;
+}
+.customer-layout .seat-preview-button, .customer-layout .seat-preview-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-height: 2.45rem;
+  padding: .45rem .85rem;
+  border-radius: 4px;
+}
+.customer-layout .seat-preview-back {
+  background: var(--cinema-surface);
+  border: 1px solid var(--cinema-border);
+}
+.customer-layout .seat-preview-back:hover:not(:disabled) {
+  background: #312b2c;
+  border-color: var(--cinema-muted);
+}
+.seat-preview-header {
+  padding-bottom: .8rem;
+}
+.customer-layout .seat-map.seat-map-preview {
+  border: 0;
+  padding: 0;
+}
+.seat-preview-header h2 {
+  margin: 0;
+  font-size: clamp(1rem, 2vw, 1.3rem);
+}
+.seat-preview-inline {
+  animation: seat-perspective-in 220ms ease-out both;
+}
+@keyframes seat-perspective-in {
+  from { opacity: 0; transform: scale(.985); }
+  to { opacity: 1; transform: scale(1); }
+}
+.seat-preview-scene {
+  position: relative;
+  min-width: 0;
+  height: min(68dvh, 44rem);
+  min-height: 15rem;
+  background: #141217;
+  border: 1px solid var(--cinema-border);
+  border-radius: 4px;
+  overflow: hidden;
+  touch-action: none;
+}
+.seat-preview-scene canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  opacity: 0;
+}
+.seat-preview-scene[data-visible="true"] canvas {
+  opacity: 1;
+  animation: seat-canvas-in 420ms ease-out both;
+}
+@keyframes seat-canvas-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.seat-preview-scene canvas:active { cursor: grabbing; }
+.seat-preview-loading, .seat-preview-unavailable {
+  display: grid;
+  place-items: center;
+  height: min(68dvh, 44rem);
+  min-height: 15rem;
+  margin: 0;
+  color: var(--cinema-muted);
+  background: #141217;
+}
+.seat-preview-scene :is(.seat-preview-loading,.seat-preview-unavailable) {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  height: auto;
+  pointer-events: none;
+}
+@media (pointer: coarse), (max-width: 40rem) {
+  .customer-layout .seat-page .seat-map .seat-button {
+    width: 2.65rem;
+    min-height: 2.65rem;
+  }
+  .customer-layout .seat-page .seat-button .seat-chair {
+    width: 2.2rem;
+    height: 1.9rem;
+  }
+  .customer-layout .seat-preview-button, .customer-layout .seat-preview-back {
+    min-height: 2.75rem;
+  }
+}
+@media (max-width: 40rem) {
+  .seat-preview-button { width: 100%; }
+  .seat-preview-scene, .seat-preview-inline > .seat-preview-loading { height: clamp(15rem, 45dvh, 28rem); }
+  .seat-preview-header { gap: .45rem; }
+  .seat-preview-header h2 { font-size: 1.05rem; }
+  .customer-layout .seat-preview-back { padding-inline: .55rem; font-size: .85rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat-preview-inline, .seat-preview-scene[data-visible="true"] canvas { animation: none; }
+}
