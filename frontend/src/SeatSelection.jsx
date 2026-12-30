@@ -1,8 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import WaitlistPanel from "./WaitlistPanel";
 import ReservationCountdown from "./components/ReservationCountdown";
 import { useReservationSeconds } from "./components/useReservationSeconds";
 import { useDialog } from "./components/dialogContext";
+import "./seat3d/SeatAuditorium3D.css";
+import AuditoriumBoundary from "./seat3d/AuditoriumBoundary";
+import { createSeatGrid } from "./seat3d/auditoriumLayout";
+
+const loadAuditorium = () => import("./seat3d/SeatAuditorium3D");
+const SeatAuditorium3D = lazy(loadAuditorium);
+function prepareAuditorium() { loadAuditorium().catch(() => {}); }
 
 const priceLabel = new Intl.NumberFormat("en-EG", {
   style: "currency",
@@ -59,6 +66,7 @@ function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBo
   const [submitting, setSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState("");
   const [booking, setBooking] = useState(null);
+  const [seatView, setSeatView] = useState("2d");
   const submission = useRef(false);
 
   useEffect(() => {
@@ -111,7 +119,7 @@ function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBo
 
   const data = preview ? previewData : result?.data;
   const seats = data?.seats ?? [];
-  const rows = [...new Set(seats.map((seat) => seat.rowLabel))];
+  const seatGrid = createSeatGrid(seats);
   const selection = seats.filter((seat) => seat.available && selectedSeats.includes(seat.id));
   const hold = data?.hold;
   const seconds = useReservationSeconds(hold?.expiresAt);
@@ -205,20 +213,34 @@ function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBo
             <div className="seat-auditorium">
               {seats.length === 0 ? <p>No seats found for this showtime.</p> : (
                 <>
-                  <div className="seat-map">
+                  <div className="seat-view-switch" role="group" aria-label="Seat map view">
+                    <button type="button" aria-pressed={seatView === "2d"} onClick={() => setSeatView("2d")}>2D seat map</button>
+                    <button type="button" aria-pressed={seatView === "3d"} onPointerEnter={prepareAuditorium}
+                      onFocus={prepareAuditorium} onClick={() => setSeatView("3d")}>3D auditorium</button>
+                  </div>
+                  {seatView === "3d" ? (
+                    <AuditoriumBoundary fallback={<p role="alert">3D unavailable. Select the 2D seat map.</p>}>
+                      <Suspense fallback={<p role="status">Loading auditorium…</p>}>
+                        <SeatAuditorium3D seats={seats} selectedIds={selectedSeats} onSelect={toggleSeat}
+                          disabled={submitting || Boolean(booking) || Boolean(hold?.editBlockedReason) || expired} />
+                      </Suspense>
+                    </AuditoriumBoundary>
+                  ) : <div className="seat-map">
                     <p className="seat-screen">Screen</p>
                     <div className="seat-map-scroll" role="region" aria-label="Auditorium seating" tabIndex={0}>
                       <table aria-label="Seat map">
                         <tbody>
-                          {rows.map((row) => (
-                            <tr key={row}>
-                              <th scope="row">{row}</th>
-                              {seats.filter((seat) => seat.rowLabel === row).map((seat) => {
+                          {seatGrid.rows.map(({rowLabel,cells}) => (
+                            <tr key={rowLabel}>
+                              <th scope="row">{rowLabel}</th>
+                              {cells.map(({kind,key,seat}) => {
+                                if (kind === "aisle") return <td key={key} className="seat-aisle" aria-hidden="true" />;
+                                if (!seat) return <td key={key} className="seat-gap" aria-hidden="true" />;
                                 const selected = selection.some((item) => item.id === seat.id);
                                 const label = seat.rowLabel + seat.seatNumber;
                                 const state = !seat.available ? "unavailable" : selected ? "selected" : "available";
                                 return (
-                                  <td key={seat.id}>
+                                  <td key={key}>
                                     <button
                                       type="button"
                                       className="seat-button"
@@ -244,7 +266,7 @@ function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBo
                       <li><span className="seat-chair" data-state="selected" aria-hidden="true">✓</span>Selected</li>
                       <li><span className="seat-chair" data-state="unavailable" aria-hidden="true">×</span>Unavailable</li>
                     </ul>
-                  </div>
+                  </div>}
                   {!seats.some((seat) => seat.available) && <p>No seats are currently available.</p>}
                 </>
               )}
