@@ -2,6 +2,8 @@
 
 Cairo National Cinema is a single-cinema management system for browsing films, scheduling screenings, reserving seats, ordering snacks, and issuing electronic tickets. Customers use the cinema site to book and manage visits. Staff and administrators use the admin workspace to manage bookings and cinema operations.
 
+The UGRF extension adds an interactive 3D view from a selected seat. Customers and staff select seats on the existing 2D map, preview the auditorium from the selected position, and return to the same selection before checkout. The 3D scene uses Three.js and React Three Fiber and loads on demand.
+
 **[Open the live cinema site on Azure](https://cinema-management-system-632006-a9ckd2ehcghgbyef.spaincentral-01.azurewebsites.net/)**
 
 ## Local setup
@@ -45,6 +47,7 @@ Open [localhost:5173](http://localhost:5173). Keep both terminals running. The V
 ## Testing and documentation
 
 - [Technical guide](docs/TECHNICAL_GUIDE.md) covers the architecture, booking and payment behavior, test commands, CI/CD, and performance checks.
+- The [3D seat benchmark](docs/TECHNICAL_GUIDE.md#3d-seat-preview-performance) measures preview loading and interaction on simulated desktop and mobile viewports with up to 300 seats.
 - [Software Requirements Specification](docs/SRS.md) defines the system scope, permissions, functional requirements and non-functional requirements.
 - [Project milestones](docs/MILESTONES.md) and [Scrum meeting notes](docs/SCRUM_MEETINGS.md) record the team's progress.
 - [Class diagram](docs/UML.drawio) and [use case diagram](docs/Use%20case%20%281%29.drawio) describe the data model and user roles.
