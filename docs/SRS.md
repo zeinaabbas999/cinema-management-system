@@ -9,9 +9,8 @@ This specification is intended for the project team, system users, testers and a
 | Version | Changes |
 | --- | --- |
 | Initial Phase 2 specification | Defined the original customer, staff and administrator requirements. |
-| Final revision, December 29, 2026 | Updated the requirements for booking recovery, Paymob Test, waitlists, notifications, walk-in bookings, receipt printing, administration, testing and deployment. |
+| Final revision | Updated the requirements for booking recovery, Paymob Test, waitlists, notifications, walk-in bookings, receipt printing, administration, testing and deployment. |
 
-The structure follows Lecture 3 (Requirements Engineering), with verification informed by Lecture 6–7 (Software Testing) and Lecture 9 (Dependability and Security Specification).
 
 ### 2. Introduction and scope
 
