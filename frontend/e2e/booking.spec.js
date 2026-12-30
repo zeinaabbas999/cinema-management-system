@@ -46,26 +46,25 @@ test("customer selects, edits and releases a reservation through the browser", a
   await expect(page.getByRole("heading", { name: movieTitle })).toBeVisible();
   await page.getByRole("radio").check();
   await page.getByRole("button", { name: "Book tickets" }).click();
+  await expect(page.getByRole("button", { name: "View from seat" })).toBeDisabled();
   await page.getByRole("button", { name: "Seat A1, available" }).click();
+  await page.getByRole("button", { name: "Seat A2, available" }).click();
   await expect(page.locator(".seat-map td.seat-aisle")).toHaveCount(1);
-  await page.getByRole("button", { name: "3D auditorium" }).click();
-  await expect(page.getByRole("button", { name: "Deselect seat A1" })).toBeVisible();
-  const seatPerspective = page.getByRole("button", { name: "View from seat" });
-  await expect(page.locator(".auditorium-3d")).toBeVisible();
-  if (await page.locator(".auditorium-3d[data-ready=true]").isVisible()) {
-    await seatPerspective.click();
-    await expect(page.getByText("Seat A1 · Screen view")).toBeVisible();
-    const canvas = page.locator(".auditorium-3d-viewport canvas");
+  await page.getByRole("button", { name: "View from seat A2" }).click();
+  await expect(page.getByRole("heading", { name: "View from seat A2" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".seat-preview-inline")).toBeVisible();
+  if (await page.locator(".seat-preview-scene[data-ready=true]").isVisible()) {
+    const canvas = page.locator(".seat-preview-scene canvas");
     const before = await canvas.screenshot();
     await canvas.press("ArrowRight");
     const after = await canvas.screenshot();
     expect(before.equals(after)).toBe(false);
-    await expect(page.getByRole("button", { name: "Deselect seat A1" })).toBeVisible();
-    await page.getByRole("button", { name: "Reset view" }).click();
   }
-  await page.getByRole("button", { name: "Deselect seat A1" }).click();
-  await page.getByRole("button", { name: "2D seat map" }).click();
-  await page.getByRole("button", { name: "Seat A1, available" }).click();
+  await page.getByRole("button", { name: "Back to seat map" }).click();
+  await expect(page.getByRole("button", { name: "Seat A1, selected" })).toBeVisible();
+  await page.getByRole("button", { name: "Seat A2, selected" }).click();
+  await expect(page.getByRole("button", { name: "View from seat A1" })).toBeEnabled();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Booking summary" })).toBeVisible();
   await expect(page.getByRole("timer")).toBeVisible();

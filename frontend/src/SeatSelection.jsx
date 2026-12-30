@@ -5,7 +5,7 @@ import { useReservationSeconds } from "./components/useReservationSeconds";
 import { useDialog } from "./components/dialogContext";
 import "./seat3d/SeatAuditorium3D.css";
 import AuditoriumBoundary from "./seat3d/AuditoriumBoundary";
-import { createSeatGrid } from "./seat3d/auditoriumLayout";
+import { createSeatGrid, seatState } from "./seat3d/auditoriumLayout";
 
 const loadAuditorium = () => import("./seat3d/SeatAuditorium3D");
 const SeatAuditorium3D = lazy(loadAuditorium);
@@ -66,7 +66,7 @@ function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBo
   const [submitting, setSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState("");
   const [booking, setBooking] = useState(null);
-  const [seatView, setSeatView] = useState("2d");
+  const [previewSeatId, setPreviewSeatId] = useState(null);
   const submission = useRef(false);
 
   useEffect(() => {
@@ -121,6 +121,8 @@ function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBo
   const seats = data?.seats ?? [];
   const seatGrid = createSeatGrid(seats);
   const selection = seats.filter((seat) => seat.available && selectedSeats.includes(seat.id));
+  const lastSelectedSeat = seats.find(seat => seat.available && seat.id === selectedSeats.at(-1));
+  const previewSeat = selection.find(seat => seat.id === previewSeatId);
   const hold = data?.hold;
   const seconds = useReservationSeconds(hold?.expiresAt);
   const expired = seconds === 0;
@@ -213,19 +215,22 @@ function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBo
             <div className="seat-auditorium">
               {seats.length === 0 ? <p>No seats found for this showtime.</p> : (
                 <>
-                  <div className="seat-view-switch" role="group" aria-label="Seat map view">
-                    <button type="button" aria-pressed={seatView === "2d"} onClick={() => setSeatView("2d")}>2D seat map</button>
-                    <button type="button" aria-pressed={seatView === "3d"} onPointerEnter={prepareAuditorium}
-                      onFocus={prepareAuditorium} onClick={() => setSeatView("3d")}>3D auditorium</button>
-                  </div>
-                  {seatView === "3d" ? (
-                    <AuditoriumBoundary fallback={<p role="alert">3D unavailable. Select the 2D seat map.</p>}>
-                      <Suspense fallback={<p role="status">Loading auditorium…</p>}>
-                        <SeatAuditorium3D seats={seats} selectedIds={selectedSeats} onSelect={toggleSeat}
-                          disabled={submitting || Boolean(booking) || Boolean(hold?.editBlockedReason) || expired} />
-                      </Suspense>
-                    </AuditoriumBoundary>
-                  ) : <div className="seat-map">
+                  <div className={previewSeat ? "seat-map seat-map-preview" : "seat-map"}>
+                    {previewSeat ? (
+                      <div className="seat-preview-inline" key={previewSeat.id}>
+                        <header className="seat-preview-header">
+                          <h2>View from seat {previewSeat.rowLabel}{previewSeat.seatNumber}</h2>
+                          <button type="button" className="seat-preview-back" onClick={() => setPreviewSeatId(null)}>
+                            ← Back to seat map
+                          </button>
+                        </header>
+                        <AuditoriumBoundary fallback={<p role="alert">3D preview unavailable.</p>}>
+                          <Suspense fallback={<div className="seat-preview-loading" role="status">Loading seat view…</div>}>
+                            <SeatAuditorium3D seats={seats} seatId={previewSeat.id} />
+                          </Suspense>
+                        </AuditoriumBoundary>
+                      </div>
+                    ) : <>
                     <p className="seat-screen">Screen</p>
                     <div className="seat-map-scroll" role="region" aria-label="Auditorium seating" tabIndex={0}>
                       <table aria-label="Seat map">
@@ -238,7 +243,7 @@ function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBo
                                 if (!seat) return <td key={key} className="seat-gap" aria-hidden="true" />;
                                 const selected = selection.some((item) => item.id === seat.id);
                                 const label = seat.rowLabel + seat.seatNumber;
-                                const state = !seat.available ? "unavailable" : selected ? "selected" : "available";
+                                const state = seatState(seat,selectedSeats);
                                 return (
                                   <td key={key}>
                                     <button
@@ -261,12 +266,25 @@ function SeatSelectionContent({ showtimeId, bookingId, token, role, onBack, onBo
                         </tbody>
                       </table>
                     </div>
-                    <ul className="seat-legend" aria-label="Seat legend">
-                      <li><span className="seat-chair" aria-hidden="true" />Available</li>
-                      <li><span className="seat-chair" data-state="selected" aria-hidden="true">✓</span>Selected</li>
-                      <li><span className="seat-chair" data-state="unavailable" aria-hidden="true">×</span>Unavailable</li>
-                    </ul>
-                  </div>}
+                    <div className="seat-map-actions">
+                      <ul className="seat-legend" aria-label="Seat legend">
+                        <li><span className="seat-chair" aria-hidden="true" />Available</li>
+                        <li><span className="seat-chair" data-state="selected" aria-hidden="true">✓</span>Selected</li>
+                        <li><span className="seat-chair" data-state="unavailable" aria-hidden="true">×</span>Unavailable</li>
+                      </ul>
+                      <button type="button" className="seat-preview-button" disabled={!lastSelectedSeat}
+                        onPointerEnter={prepareAuditorium} onFocus={prepareAuditorium}
+                        onClick={() => setPreviewSeatId(lastSelectedSeat.id)}>
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7"
+                          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M2 12c2.5-4.5 5.8-7 10-7s7.5 2.5 10 7c-2.5 4.5-5.8 7-10 7s-7.5-2.5-10-7Z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                        View from seat{lastSelectedSeat ? ` ${lastSelectedSeat.rowLabel}${lastSelectedSeat.seatNumber}` : ""}
+                      </button>
+                    </div>
+                    </>}
+                  </div>
                   {!seats.some((seat) => seat.available) && <p>No seats are currently available.</p>}
                 </>
               )}

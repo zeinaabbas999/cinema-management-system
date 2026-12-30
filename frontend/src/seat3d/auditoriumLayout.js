@@ -21,7 +21,7 @@ export function createSeatGrid(seats) {
 // Size the illustrative room, screen and front clearance from the seating capacity.
 export function createAuditoriumLayout(seats) {
   const grid = createSeatGrid(seats);
-  const seatPitch = .90, rowPitch = 1.34, rowRise = .24;
+  const seatPitch = .64, rowPitch = 1.08, rowRise = .20;
   const aisleWidth = grid.aisleAfter === null ? 0 : 1.25;
   const blockSize = Math.max(grid.aisleAfter ?? 1,grid.columns.length-(grid.aisleAfter ?? 1));
   const width = Math.max(6,2*blockSize*seatPitch+aisleWidth+2.65);

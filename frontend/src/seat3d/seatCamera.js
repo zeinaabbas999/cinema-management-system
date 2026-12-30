@@ -7,7 +7,7 @@ const unit = v => v.map(value => value/Math.hypot(...v));
 const cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 
 export function seatedCameraPose(layout,position,aspect) {
-  const eye = [position.x,position.y+1.26,position.z-.15];
+  const eye = [position.x,position.y+1.18,position.z-.13];
   const target = [0,layout.screenY,layout.screenZ+.05];
   const dx = target[0]-eye[0], dy = target[1]-eye[1], dz = target[2]-eye[2];
   // Fit the actual screen corners into the lens from this exact seat. This is
@@ -70,6 +70,7 @@ export function attachSeatedLook(element,camera,pose,invalidate) {
     pointers.delete(event.pointerId);
     if (!pointers.size) multiTouch = false;
   };
+  const ignoreWheel = event => event.preventDefault();
   const key = event => {
     const delta = radians(6);
     const actions = {
@@ -82,7 +83,7 @@ export function attachSeatedLook(element,camera,pose,invalidate) {
   };
   const handlers = [
     ["pointerdown",down],["pointermove",move],["pointerup",up],
-    ["pointercancel",up],["lostpointercapture",up],["keydown",key],
+    ["pointercancel",up],["lostpointercapture",up],["wheel",ignoreWheel],["keydown",key],
   ];
   handlers.forEach(([name,handler]) => element.addEventListener(name,handler,{passive:false}));
   return () => {
